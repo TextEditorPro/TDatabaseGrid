@@ -4755,6 +4755,8 @@ begin
 
   UpdateEditorBounds;
 
+  FEditor.SelStart := 0;
+
   if FEditor.Visible and FEditor.CanFocus then
     FEditor.SetFocus;
 
