@@ -1,0 +1,73 @@
+package FMX.DatabaseGrid.Delphi.Runtime;
+
+{$R *.res}
+{$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
+{$ALIGN 8}
+{$ASSERTIONS ON}
+{$BOOLEVAL OFF}
+{$DEBUGINFO OFF}
+{$EXTENDEDSYNTAX ON}
+{$IMPORTEDDATA ON}
+{$IOCHECKS ON}
+{$LOCALSYMBOLS OFF}
+{$LONGSTRINGS ON}
+{$OPENSTRINGS ON}
+{$OPTIMIZATION ON}
+{$OVERFLOWCHECKS OFF}
+{$RANGECHECKS OFF}
+{$REFERENCEINFO OFF}
+{$SAFEDIVIDE OFF}
+{$STACKFRAMES OFF}
+{$TYPEDADDRESS OFF}
+{$VARSTRINGCHECKS ON}
+{$WRITEABLECONST ON}
+{$MINENUMSIZE 1}
+{$IMAGEBASE $400000}
+{$DEFINE RELEASE}
+{$ENDIF IMPLICITBUILDING}
+{$DESCRIPTION 'TDatabaseGrid FMX control package - runtime'}
+{$LIBSUFFIX AUTO}
+{$RUNONLY}
+{$IMPLICITBUILD ON}
+
+requires
+  rtl,
+  fmx,
+  dbrtl;
+
+contains
+  FMX.DatabaseGrid in '..\Source\FMX\FMX.DatabaseGrid.pas',
+  FMX.DatabaseGrid.Border in '..\Source\FMX\FMX.DatabaseGrid.Border.pas',
+  FMX.DatabaseGrid.Clipboard in '..\Source\FMX\FMX.DatabaseGrid.Clipboard.pas',
+  FMX.DatabaseGrid.Editor in '..\Source\FMX\FMX.DatabaseGrid.Editor.pas',
+  FMX.DatabaseGrid.Editor.Popups in '..\Source\FMX\FMX.DatabaseGrid.Editor.Popups.pas',
+  FMX.DatabaseGrid.ColumnFilter in '..\Source\FMX\FMX.DatabaseGrid.ColumnFilter.pas',
+  FMX.DatabaseGrid.ColumnFilter.Popup in '..\Source\FMX\FMX.DatabaseGrid.ColumnFilter.Popup.pas',
+  FMX.DatabaseGrid.Colors in '..\Source\FMX\FMX.DatabaseGrid.Colors.pas',
+  FMX.DatabaseGrid.ColumnListDialog in '..\Source\FMX\FMX.DatabaseGrid.ColumnListDialog.pas',
+  FMX.DatabaseGrid.Columns in '..\Source\FMX\FMX.DatabaseGrid.Columns.pas',
+  FMX.DatabaseGrid.Consts in '..\Source\FMX\FMX.DatabaseGrid.Consts.pas',
+  FMX.DatabaseGrid.DataGrouping in '..\Source\FMX\FMX.DatabaseGrid.DataGrouping.pas',
+  FMX.DatabaseGrid.DataLink in '..\Source\FMX\FMX.DatabaseGrid.DataLink.pas',
+  FMX.DatabaseGrid.DataSetFeatures in '..\Source\FMX\FMX.DatabaseGrid.DataSetFeatures.pas',
+  FMX.DatabaseGrid.Export in '..\Source\FMX\FMX.DatabaseGrid.Export.pas',
+  FMX.DatabaseGrid.FieldValues in '..\Source\FMX\FMX.DatabaseGrid.FieldValues.pas',
+  FMX.DatabaseGrid.FilterController in '..\Source\FMX\FMX.DatabaseGrid.FilterController.pas',
+  FMX.DatabaseGrid.Footer in '..\Source\FMX\FMX.DatabaseGrid.Footer.pas',
+  FMX.DatabaseGrid.FooterCalculator in '..\Source\FMX\FMX.DatabaseGrid.FooterCalculator.pas',
+  FMX.DatabaseGrid.Glyphs in '..\Source\FMX\FMX.DatabaseGrid.Glyphs.pas',
+  FMX.DatabaseGrid.Groups in '..\Source\FMX\FMX.DatabaseGrid.Groups.pas',
+  FMX.DatabaseGrid.Indicator in '..\Source\FMX\FMX.DatabaseGrid.Indicator.pas',
+  FMX.DatabaseGrid.Language in '..\Source\FMX\FMX.DatabaseGrid.Language.pas',
+  FMX.DatabaseGrid.Layout in '..\Source\FMX\FMX.DatabaseGrid.Layout.pas',
+  FMX.DatabaseGrid.ListDataSet in '..\Source\FMX\FMX.DatabaseGrid.ListDataSet.pas',
+  FMX.DatabaseGrid.Painter in '..\Source\FMX\FMX.DatabaseGrid.Painter.pas',
+  FMX.DatabaseGrid.PopupForm in '..\Source\FMX\FMX.DatabaseGrid.PopupForm.pas',
+  FMX.DatabaseGrid.SearchPanel in '..\Source\FMX\FMX.DatabaseGrid.SearchPanel.pas',
+  FMX.DatabaseGrid.SearchPanel.Controls in '..\Source\FMX\FMX.DatabaseGrid.SearchPanel.Controls.pas',
+  FMX.DatabaseGrid.SelectedRows in '..\Source\FMX\FMX.DatabaseGrid.SelectedRows.pas',
+  FMX.DatabaseGrid.Title in '..\Source\FMX\FMX.DatabaseGrid.Title.pas',
+  FMX.DatabaseGrid.Types in '..\Source\FMX\FMX.DatabaseGrid.Types.pas',
+  FMX.DatabaseGrid.ZoomedImages in '..\Source\FMX\FMX.DatabaseGrid.ZoomedImages.pas';
+
+end.

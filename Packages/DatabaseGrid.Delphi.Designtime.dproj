@@ -154,6 +154,10 @@
         <DCCReference Include="..\Source\DatabaseGrid.Design.ComponentImages.pas"/>
         <DCCReference Include="..\Source\DatabaseGrid.Design.Editors.pas"/>
         <DCCReference Include="..\Source\DatabaseGrid.Register.pas"/>
+        <RcItem Include="Images\TDatabaseGrid.bmp">
+            <ResourceType>BITMAP</ResourceType>
+            <ResourceId>TDatabaseGrid</ResourceId>
+        </RcItem>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

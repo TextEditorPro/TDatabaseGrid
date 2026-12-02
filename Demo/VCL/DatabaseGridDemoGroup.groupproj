@@ -3,10 +3,10 @@
         <ProjectGuid>{4513DBD3-AE67-4F5F-80A8-E6299D5E9A13}</ProjectGuid>
     </PropertyGroup>
     <ItemGroup>
-        <Projects Include="..\Packages\DatabaseGrid.Delphi.Runtime.dproj">
+        <Projects Include="..\..\Packages\DatabaseGrid.Delphi.Runtime.dproj">
             <Dependencies/>
         </Projects>
-        <Projects Include="..\Packages\DatabaseGrid.Delphi.Designtime.dproj">
+        <Projects Include="..\..\Packages\DatabaseGrid.Delphi.Designtime.dproj">
             <Dependencies/>
         </Projects>
         <Projects Include="DatabaseGridDemo.dproj">
@@ -21,22 +21,22 @@
         </BorlandProject>
     </ProjectExtensions>
     <Target Name="DatabaseGrid_Delphi_Runtime">
-        <MSBuild Projects="..\Packages\DatabaseGrid.Delphi.Runtime.dproj"/>
+        <MSBuild Projects="..\..\Packages\DatabaseGrid.Delphi.Runtime.dproj"/>
     </Target>
     <Target Name="DatabaseGrid_Delphi_Runtime:Clean">
-        <MSBuild Projects="..\Packages\DatabaseGrid.Delphi.Runtime.dproj" Targets="Clean"/>
+        <MSBuild Projects="..\..\Packages\DatabaseGrid.Delphi.Runtime.dproj" Targets="Clean"/>
     </Target>
     <Target Name="DatabaseGrid_Delphi_Runtime:Make">
-        <MSBuild Projects="..\Packages\DatabaseGrid.Delphi.Runtime.dproj" Targets="Make"/>
+        <MSBuild Projects="..\..\Packages\DatabaseGrid.Delphi.Runtime.dproj" Targets="Make"/>
     </Target>
     <Target Name="DatabaseGrid_Delphi_Designtime">
-        <MSBuild Projects="..\Packages\DatabaseGrid.Delphi.Designtime.dproj"/>
+        <MSBuild Projects="..\..\Packages\DatabaseGrid.Delphi.Designtime.dproj"/>
     </Target>
     <Target Name="DatabaseGrid_Delphi_Designtime:Clean">
-        <MSBuild Projects="..\Packages\DatabaseGrid.Delphi.Designtime.dproj" Targets="Clean"/>
+        <MSBuild Projects="..\..\Packages\DatabaseGrid.Delphi.Designtime.dproj" Targets="Clean"/>
     </Target>
     <Target Name="DatabaseGrid_Delphi_Designtime:Make">
-        <MSBuild Projects="..\Packages\DatabaseGrid.Delphi.Designtime.dproj" Targets="Make"/>
+        <MSBuild Projects="..\..\Packages\DatabaseGrid.Delphi.Designtime.dproj" Targets="Make"/>
     </Target>
     <Target Name="DatabaseGridDemo">
         <MSBuild Projects="DatabaseGridDemo.dproj"/>

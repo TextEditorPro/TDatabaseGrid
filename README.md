@@ -1,6 +1,6 @@
 # TDatabaseGrid
 
-A data-aware grid control for Delphi VCL.
+A data-aware grid control for Delphi VCL/FMX.
 
 The development environment is RAD Studio 13+, older Delphi versions are not supported.
 

@@ -1,0 +1,228 @@
+object FrameDataGrouping: TFrameDataGrouping
+  Align = Client
+  Size.Width = 900.000000000000000000
+  Size.Height = 600.000000000000000000
+  Size.PlatformDefault = False
+  object ToolPanel: TLayout
+    Align = Top
+    Size.Width = 900.000000000000000000
+    Size.Height = 33.000000000000000000
+    Size.PlatformDefault = False
+    TabOrder = 0
+    object CheckBoxGroupByCountry: TCheckBox
+      Align = Left
+      IsChecked = True
+      Margins.Left = 6.000000000000000000
+      Margins.Top = 3.000000000000000000
+      Margins.Right = 3.000000000000000000
+      Margins.Bottom = 3.000000000000000000
+      Position.X = 6.000000000000000000
+      Position.Y = 3.000000000000000000
+      Size.Width = 125.000000000000000000
+      Size.Height = 27.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 0
+      Text = 'Group by country'
+      OnChange = CheckBoxGroupByChange
+    end
+    object CheckBoxGroupByCity: TCheckBox
+      Align = Left
+      IsChecked = True
+      Margins.Left = 3.000000000000000000
+      Margins.Top = 3.000000000000000000
+      Margins.Right = 3.000000000000000000
+      Margins.Bottom = 3.000000000000000000
+      Position.X = 137.000000000000000000
+      Position.Y = 3.000000000000000000
+      Size.Width = 110.000000000000000000
+      Size.Height = 27.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 1
+      Text = 'Group by city'
+      OnChange = CheckBoxGroupByChange
+    end
+    object ButtonExpandAll: TButton
+      Align = Left
+      Margins.Left = 3.000000000000000000
+      Margins.Top = 3.000000000000000000
+      Margins.Right = 3.000000000000000000
+      Margins.Bottom = 3.000000000000000000
+      Position.X = 253.000000000000000000
+      Position.Y = 3.000000000000000000
+      Size.Width = 90.000000000000000000
+      Size.Height = 27.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 2
+      Text = 'Expand all'
+      OnClick = ButtonExpandAllClick
+    end
+    object ButtonCollapseAll: TButton
+      Align = Left
+      Margins.Left = 3.000000000000000000
+      Margins.Top = 3.000000000000000000
+      Margins.Right = 3.000000000000000000
+      Margins.Bottom = 3.000000000000000000
+      Position.X = 349.000000000000000000
+      Position.Y = 3.000000000000000000
+      Size.Width = 90.000000000000000000
+      Size.Height = 27.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 3
+      Text = 'Collapse all'
+      OnClick = ButtonCollapseAllClick
+    end
+  end
+  object DatabaseGrid: TDatabaseGrid
+    Align = Client
+    Columns = <
+      item
+        Alignment = taRightJustify
+        FieldName = 'ID'
+        Options = [coFilterValueList]
+        Title.Alignment = taRightJustify
+        Title.Caption = 'Order'
+        Width = 70
+      end
+      item
+        FieldName = 'CUSTOMER'
+        Title.Caption = 'Customer'
+        Width = 200
+      end
+      item
+        FieldName = 'COUNTRY'
+        Title.Caption = 'Country'
+        Width = 120
+      end
+      item
+        FieldName = 'CITY'
+        Title.Caption = 'City'
+        Width = 120
+      end
+      item
+        Alignment = taRightJustify
+        FieldName = 'AMOUNT'
+        Title.Alignment = taRightJustify
+        Title.Caption = 'Amount'
+        Width = 110
+      end
+      item
+        Alignment = taCenter
+        FieldName = 'ORDERED'
+        Title.Alignment = taCenter
+        Title.Caption = 'Ordered'
+        Width = 110
+      end>
+    DataGrouping.Active = True
+    DataGrouping.Images = GroupImageList
+    DataGrouping.Levels = <
+      item
+        FieldName = 'COUNTRY'
+      end
+      item
+        FieldName = 'CITY'
+      end>
+    DataSource = OrderDataSource
+    OnDrawGroupRow = DatabaseGridDrawGroupRow
+    OnGroupExpandedChange = DatabaseGridGroupExpandedChange
+    OnScroll = DatabaseGridScroll
+    OnZoomChange = DatabaseGridZoomChange
+    Options = [dgoAlwaysShowSelection, dgoAutoFitColumns, dgoColumnResize, dgoExtendVerticalLines, dgoShowHints, dgoSortMarking]
+    Position.Y = 33.000000000000000000
+    SearchPanel.Options = [spoFilterOnTyping, spoHighlightMatches]
+    SearchPanel.Visible = True
+    Size.Width = 900.000000000000000000
+    Size.Height = 543.000000000000000000
+    Size.PlatformDefault = False
+    TabOrder = 1
+    Title.VerticalLines = False
+  end
+  object StatusPanel: TLayout
+    Align = Bottom
+    Position.Y = 576.000000000000000000
+    Size.Width = 900.000000000000000000
+    Size.Height = 24.000000000000000000
+    Size.PlatformDefault = False
+    TabOrder = 2
+    object StatusLabel: TLabel
+      Align = Client
+      Margins.Left = 6.000000000000000000
+      Size.Width = 802.000000000000000000
+      Size.Height = 24.000000000000000000
+      Size.PlatformDefault = False
+      TabOrder = 0
+    end
+    object SpeedButtonZoomOut: TSpeedButton
+      Align = Right
+      Hint = 'Zoom out (Ctrl+Minus or Ctrl+mouse wheel)'
+      ParentShowHint = False
+      Position.X = 808.000000000000000000
+      ShowHint = True
+      Size.Width = 24.000000000000000000
+      Size.Height = 24.000000000000000000
+      Size.PlatformDefault = False
+      Text = #8722
+      OnClick = SpeedButtonZoomOutClick
+    end
+    object SpeedButtonZoomReset: TSpeedButton
+      Align = Right
+      Hint = 'Reset the zoom (Ctrl+0)'
+      ParentShowHint = False
+      Position.X = 832.000000000000000000
+      ShowHint = True
+      Size.Width = 44.000000000000000000
+      Size.Height = 24.000000000000000000
+      Size.PlatformDefault = False
+      Text = '100 %'
+      OnClick = SpeedButtonZoomResetClick
+    end
+    object SpeedButtonZoomIn: TSpeedButton
+      Align = Right
+      Hint = 'Zoom in (Ctrl+Plus or Ctrl+mouse wheel)'
+      ParentShowHint = False
+      Position.X = 876.000000000000000000
+      ShowHint = True
+      Size.Width = 24.000000000000000000
+      Size.Height = 24.000000000000000000
+      Size.PlatformDefault = False
+      Text = '+'
+      OnClick = SpeedButtonZoomInClick
+    end
+  end
+  object OrderDataSet: TClientDataSet
+    Aggregates = <>
+    Params = <>
+    AfterScroll = OrderDataSetAfterScroll
+    Left = 336
+    Top = 216
+    object OrderDataSetID: TIntegerField
+      FieldName = 'ID'
+    end
+    object OrderDataSetCOUNTRY: TStringField
+      FieldName = 'COUNTRY'
+    end
+    object OrderDataSetCITY: TStringField
+      FieldName = 'CITY'
+    end
+    object OrderDataSetCUSTOMER: TStringField
+      FieldName = 'CUSTOMER'
+      Size = 40
+    end
+    object OrderDataSetAMOUNT: TCurrencyField
+      FieldName = 'AMOUNT'
+    end
+    object OrderDataSetORDERED: TDateField
+      FieldName = 'ORDERED'
+    end
+  end
+  object OrderDataSource: TDataSource
+    DataSet = OrderDataSet
+    Left = 336
+    Top = 280
+  end
+  object GroupImageList: TImageList
+    Source = <>
+    Destination = <>
+    Left = 440
+    Top = 136
+  end
+end

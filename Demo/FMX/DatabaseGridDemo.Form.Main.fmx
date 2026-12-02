@@ -1,0 +1,108 @@
+object MainForm: TMainForm
+  Left = 0
+  Top = 0
+  Caption = 'TDatabaseGrid FMX demo'
+  ClientHeight = 729
+  ClientWidth = 1384
+  Position = ScreenCenter
+  FormFactor.Width = 320
+  FormFactor.Height = 480
+  FormFactor.Devices = [Desktop]
+  OnCreate = FormCreate
+  DesignerMasterStyle = 0
+  object PanelSidebar: TLayout
+    Align = Left
+    Size.Width = 68.000000000000000000
+    Size.Height = 729.000000000000000000
+    Size.PlatformDefault = False
+    TabOrder = 0
+    object SpeedButtonCustomers: TSpeedButton
+      StaysPressed = True
+      Align = Top
+      GroupName = 'View'
+      IsPressed = True
+      Size.Width = 68.000000000000000000
+      Size.Height = 60.000000000000000000
+      Size.PlatformDefault = False
+      StyledSettings = [Family, Style, FontColor]
+      Text = 'Customers'
+      TextSettings.Font.Size = 11.000000000000000000
+      TextSettings.VertAlign = Trailing
+      OnApplyStyleLookup = SpeedButtonApplyStyleLookup
+      OnClick = SpeedButtonViewClick
+      object GlyphCustomers: TGlyph
+        Align = Top
+        Margins.Top = 6.000000000000000000
+        Position.Y = 6.000000000000000000
+        Size.Width = 68.000000000000000000
+        Size.Height = 32.000000000000000000
+        Size.PlatformDefault = False
+        ImageIndex = 0
+        Images = SidebarImageList
+      end
+    end
+    object SpeedButtonDataGrouping: TSpeedButton
+      Tag = 1
+      StaysPressed = True
+      Align = Top
+      GroupName = 'View'
+      Position.Y = 60.000000000000000000
+      Size.Width = 68.000000000000000000
+      Size.Height = 60.000000000000000000
+      Size.PlatformDefault = False
+      StyledSettings = [Family, Style, FontColor]
+      Text = 'Grouping'
+      TextSettings.Font.Size = 11.000000000000000000
+      TextSettings.VertAlign = Trailing
+      OnApplyStyleLookup = SpeedButtonApplyStyleLookup
+      OnClick = SpeedButtonViewClick
+      object GlyphDataGrouping: TGlyph
+        Align = Top
+        Margins.Top = 6.000000000000000000
+        Position.Y = 6.000000000000000000
+        Size.Width = 68.000000000000000000
+        Size.Height = 32.000000000000000000
+        Size.PlatformDefault = False
+        ImageIndex = 1
+        Images = SidebarImageList
+      end
+    end
+    object SpeedButtonDarkTheme: TSpeedButton
+      Align = Bottom
+      Position.Y = 669.000000000000000000
+      Size.Width = 68.000000000000000000
+      Size.Height = 60.000000000000000000
+      Size.PlatformDefault = False
+      StyledSettings = [Family, Style, FontColor]
+      Text = 'Dark theme'
+      TextSettings.Font.Size = 11.000000000000000000
+      TextSettings.VertAlign = Trailing
+      OnApplyStyleLookup = SpeedButtonApplyStyleLookup
+      OnClick = SpeedButtonDarkThemeClick
+      object GlyphDarkTheme: TGlyph
+        Align = Top
+        Margins.Top = 6.000000000000000000
+        Position.Y = 6.000000000000000000
+        Size.Width = 68.000000000000000000
+        Size.Height = 32.000000000000000000
+        Size.PlatformDefault = False
+        ImageIndex = 2
+        Images = SidebarImageList
+      end
+    end
+  end
+  object PanelMain: TLayout
+    Align = Client
+    Padding.Left = 3.000000000000000000
+    Size.Width = 1316.000000000000000000
+    Size.Height = 729.000000000000000000
+    Size.PlatformDefault = False
+    TabOrder = 1
+  end
+  object SidebarImageList: TImageList
+    Source = <>
+    Destination = <>
+    Left = 240
+    Top = 184
+  end
+end

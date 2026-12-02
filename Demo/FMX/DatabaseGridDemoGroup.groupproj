@@ -1,0 +1,60 @@
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{86A1F7C7-3E1D-4E20-86D1-9E4101BBA7D5}</ProjectGuid>
+    </PropertyGroup>
+    <ItemGroup>
+        <Projects Include="..\..\Packages\FMX.DatabaseGrid.Delphi.Runtime.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="..\..\Packages\FMX.DatabaseGrid.Delphi.Designtime.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="DatabaseGridDemo.dproj">
+            <Dependencies/>
+        </Projects>
+    </ItemGroup>
+    <ProjectExtensions>
+        <Borland.Personality>Default.Personality.12</Borland.Personality>
+        <Borland.ProjectType/>
+        <BorlandProject>
+            <Default.Personality/>
+        </BorlandProject>
+    </ProjectExtensions>
+    <Target Name="FMX_DatabaseGrid_Delphi_Runtime">
+        <MSBuild Projects="..\..\Packages\FMX.DatabaseGrid.Delphi.Runtime.dproj"/>
+    </Target>
+    <Target Name="FMX_DatabaseGrid_Delphi_Runtime:Clean">
+        <MSBuild Projects="..\..\Packages\FMX.DatabaseGrid.Delphi.Runtime.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="FMX_DatabaseGrid_Delphi_Runtime:Make">
+        <MSBuild Projects="..\..\Packages\FMX.DatabaseGrid.Delphi.Runtime.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="FMX_DatabaseGrid_Delphi_Designtime">
+        <MSBuild Projects="..\..\Packages\FMX.DatabaseGrid.Delphi.Designtime.dproj"/>
+    </Target>
+    <Target Name="FMX_DatabaseGrid_Delphi_Designtime:Clean">
+        <MSBuild Projects="..\..\Packages\FMX.DatabaseGrid.Delphi.Designtime.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="FMX_DatabaseGrid_Delphi_Designtime:Make">
+        <MSBuild Projects="..\..\Packages\FMX.DatabaseGrid.Delphi.Designtime.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="DatabaseGridDemo">
+        <MSBuild Projects="DatabaseGridDemo.dproj"/>
+    </Target>
+    <Target Name="DatabaseGridDemo:Clean">
+        <MSBuild Projects="DatabaseGridDemo.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="DatabaseGridDemo:Make">
+        <MSBuild Projects="DatabaseGridDemo.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="Build">
+        <CallTarget Targets="FMX_DatabaseGrid_Delphi_Runtime;FMX_DatabaseGrid_Delphi_Designtime;DatabaseGridDemo"/>
+    </Target>
+    <Target Name="Clean">
+        <CallTarget Targets="FMX_DatabaseGrid_Delphi_Runtime:Clean;FMX_DatabaseGrid_Delphi_Designtime:Clean;DatabaseGridDemo:Clean"/>
+    </Target>
+    <Target Name="Make">
+        <CallTarget Targets="FMX_DatabaseGrid_Delphi_Runtime:Make;FMX_DatabaseGrid_Delphi_Designtime:Make;DatabaseGridDemo:Make"/>
+    </Target>
+    <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')"/>
+</Project>
