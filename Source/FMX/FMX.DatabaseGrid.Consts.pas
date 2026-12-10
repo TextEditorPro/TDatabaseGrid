@@ -7,6 +7,7 @@ uses
 
 const
   DATABASE_GRID_BUFFER_GROW_ROW_COUNT = 256;
+  DATABASE_GRID_COLUMN_MOVE_ALPHA = 224;
   DATABASE_GRID_DRAG_SCROLL_INTERVAL = 50;
   DATABASE_GRID_FILTER_POPUP_MAX_ROW_COUNT = 20;
   DATABASE_GRID_IMAGE_SIZE = 16;
@@ -90,7 +91,7 @@ type
     DropDownRowCount = 12;
     Height = 120;
     IndicatorOptions = [ioShowRowIndicator];
-    Options = [dgoAlwaysShowSelection, dgoSortMarking, dgoShowHints, dgoColumnResize];
+    Options = [dgoAlwaysShowSelection, dgoSortMarking, dgoShowHints, dgoColumnMove, dgoColumnResize];
     SearchPanelFilterDelay = 300;
     SearchPanelItemWidth = 100;
     SearchPanelOptions = [spoShowRefreshButton];
@@ -108,6 +109,8 @@ type
     Arrow = 4;
     CellPadding = 3;
     CheckBox = 13;
+    ColumnDropLineWidth = 2;
+    ColumnMoveThreshold = 4;
     ColumnResizeMargin = 3;
     DesignHandle = 7;
     DesignLink = 28;

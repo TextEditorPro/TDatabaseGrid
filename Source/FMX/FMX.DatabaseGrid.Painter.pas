@@ -16,6 +16,7 @@ type
 
   TDatabaseGridPaintState = record
     ClientRect: TRect;
+    ColumnDropIndex: Integer;
     CurrentColumn: TDatabaseGridColumn;
     DrawColumnCell: TDatabaseGridDrawCellCallback;
     DrawFooterCell: TDatabaseGridDrawCellCallback;
@@ -105,6 +106,7 @@ type
       const AHideLastVerticalLine: Boolean = False);
     procedure PaintCellText(const AIndex: Integer; const ADataRow: Boolean);
     procedure PaintCheckBox(const ARect: TRect; const AChecked: Boolean);
+    procedure PaintColumnDropLine;
     procedure PaintDropLine;
     procedure PaintEditButton(const AIndex: Integer);
     procedure PaintEmptyCell(const ALeft, ARight, ATop: Integer);
@@ -476,6 +478,7 @@ begin
 
     PaintRows(LClipRect);
     PaintDropLine;
+    PaintColumnDropLine;
 
     if FLayout.FooterVisible and (LClipRect.Bottom > FLayout.FooterTop) then
       PaintFooter;
@@ -748,6 +751,24 @@ begin
   finally
     LPath.Free;
   end;
+end;
+
+procedure TDatabaseGridPainter.PaintColumnDropLine;
+var
+  LLeft, LWidth: Integer;
+begin
+  if (FState.ColumnDropIndex < 0) or (FState.ColumnDropIndex > FLayout.VisibleColumnCount) then
+    Exit;
+
+  LWidth := FLayout.ScaleMetric(TDatabaseGridSize.ColumnDropLineWidth);
+  LLeft := FLayout.GetColumnDropLeft(FState.ColumnDropIndex) - LWidth div 2;
+
+  if (LLeft + LWidth <= FLayout.DataLeft) or (LLeft > FState.ClientRect.Right) then
+    Exit;
+
+  LLeft := Max(Min(LLeft, FState.ClientRect.Right - LWidth), FLayout.DataLeft);
+
+  FillRectangle(Rect(LLeft, FLayout.TitleTop, LLeft + LWidth, FLayout.DataRect.Bottom), FColors.ActiveRowBackground);
 end;
 
 procedure TDatabaseGridPainter.PaintDropLine;

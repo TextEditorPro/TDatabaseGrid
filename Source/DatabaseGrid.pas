@@ -48,6 +48,11 @@ type
     TDatabaseGridMouse = record
       CellSelecting: Boolean;
       ClickColumn: TDatabaseGridColumn;
+      ColumnDropIndex: Integer;
+      ColumnMoveOffset: Integer;
+      ColumnMoveTop: Integer;
+      ColumnMoving: Boolean;
+      DownPoint: TPoint;
       DropIndex: Integer;
       MoveFromIndex: Integer;
       RecordMoving: Boolean;
@@ -85,6 +90,7 @@ type
     FColumnFilterClosedTicks: UInt64;
     FColumnFilterPopup: TDatabaseGridColumnFilterPopup;
     FColumnFilterPopupWidth: Integer;
+    FColumnMoveBitmap: TBitmap;
     FColumns: TDatabaseGridColumns;
     FCurrentColumnIndex: Integer;
     FDataGrouping: TDatabaseGridDataGrouping;
@@ -110,6 +116,7 @@ type
     FOnAfterApplyFilter: TNotifyEvent;
     FOnCellClick: TDatabaseGridColumnEvent;
     FOnCellHint: TDatabaseGridCellHintEvent;
+    FOnColumnMove: TDatabaseGridColumnEvent;
     FOnColumnResize: TDatabaseGridColumnEvent;
     FOnDrawColumnCell: TDatabaseGridDrawColumnCellEvent;
     FOnDrawFooterCell: TDatabaseGridDrawFooterCellEvent;
@@ -155,6 +162,7 @@ type
     function CanRunSelectionCommand(const ACommand: TDatabaseGridTitleMenuCommand): Boolean;
     function CanSelectRows: Boolean;
     function CanSortColumn(const AColumn: TDatabaseGridColumn): Boolean;
+    function CanStartColumnMove(const AShift: TShiftState; const AX, AY: Integer): Boolean;
     function CreateMeasureBitmap: TBitmap;
     function EditorBeginModify: Boolean;
     function GetCurrentCellScreenRect: TRect;
@@ -211,6 +219,7 @@ type
     procedure CalculateLayout;
     procedure BuildTitleMenu;
     procedure CalendarPopupAccept(ASender: TObject; const AValue: TDateTime);
+    procedure CaptureColumnMoveImage;
     procedure ChangeSortMarker(const AColumn: TDatabaseGridColumn; const AAppend: Boolean);
     procedure CMDesignHitTest(var AMessage: TCMDesignHitTest); message CM_DESIGNHITTEST;
     procedure CMFontChanged(var AMessage: TMessage); message CM_FONTCHANGED;
@@ -253,6 +262,7 @@ type
     procedure EditorExit(ASender: TObject);
     procedure EditorKeyCommand(var AKey: Word; const AShift: TShiftState);
     procedure EditorPopupClose(ASender: TObject; var AAction: TCloseAction);
+    procedure EndColumnMove(const AAccept: Boolean);
     procedure EndEdit;
     procedure ExtendCellRange;
     procedure GroupKeyDown(const AKey: Word; const AShift: TShiftState);
@@ -269,6 +279,7 @@ type
     procedure MoveCurrentColumn(const ADistance: Integer);
     procedure MoveToNextCell(const AForward: Boolean);
     procedure MoveToRow(const ARow: Integer);
+    procedure PaintColumnMoveImage;
     procedure PaintDesignColumns;
     procedure PaintDesignHandles(const ARect: TRect);
     procedure PaintDesignLinks;
@@ -313,11 +324,13 @@ type
     procedure ShowEditor(const ASelectAll: Boolean);
     procedure ShowIndicatorTitleMenu;
     procedure ShowMemoPopup;
+    procedure StartColumnMove(const AX, AY: Integer);
     procedure StartMouseScrolling(const AX, AY: Integer);
     procedure StopMouseScrolling;
     procedure TitleClick(const AColumn: TDatabaseGridColumn; const AShift: TShiftState);
     procedure TitleMenuItemClick(ASender: TObject);
     procedure ToggleCheckBox;
+    procedure UpdateColumnDropIndex(const AX: Integer);
     procedure UpdateDataSetFeatures;
     procedure UpdateDragScrolling(const AX, AY: Integer);
     procedure UpdateDropIndex(const AY: Integer);
@@ -330,6 +343,7 @@ type
     procedure UpdateStyledColors;
     procedure WMApplyDataSetFeatures(var AMessage: TMessage); message TDatabaseGridMessage.WM_APPLY_DATASET_FEATURES;
     procedure WMCalculateFooter(var AMessage: TMessage); message TDatabaseGridMessage.WM_CALCULATE_FOOTER;
+    procedure WMCancelMode(var AMessage: TWMCancelMode); message WM_CANCELMODE;
     procedure WMCommand(var AMessage: TWMCommand); message WM_COMMAND;
     procedure WMEraseBkgnd(var AMessage: TWMEraseBkgnd); message WM_ERASEBKGND;
     procedure WMFocus(var AMessage: TMessage); message TDatabaseGridMessage.WM_FOCUS;
@@ -392,6 +406,7 @@ type
     procedure InvertRowSelection;
     procedure JumpToColumn;
     procedure Loaded; override;
+    procedure MoveColumn(const AColumn: TDatabaseGridColumn; const AIndex: Integer);
     procedure PasteFromClipboard;
     procedure RefreshData;
     procedure SelectAllCells;
@@ -419,6 +434,7 @@ type
     property OnAfterApplyFilter: TNotifyEvent read FOnAfterApplyFilter write FOnAfterApplyFilter;
     property OnCellClick: TDatabaseGridColumnEvent read FOnCellClick write FOnCellClick;
     property OnCellHint: TDatabaseGridCellHintEvent read FOnCellHint write FOnCellHint;
+    property OnColumnMove: TDatabaseGridColumnEvent read FOnColumnMove write FOnColumnMove;
     property OnColumnResize: TDatabaseGridColumnEvent read FOnColumnResize write FOnColumnResize;
     property OnDrawColumnCell: TDatabaseGridDrawColumnCellEvent read FOnDrawColumnCell write FOnDrawColumnCell;
     property OnDrawFooterCell: TDatabaseGridDrawFooterCellEvent read FOnDrawFooterCell write FOnDrawFooterCell;
@@ -473,6 +489,7 @@ type
     property OnCellClick;
     property OnCellHint;
     property OnClick;
+    property OnColumnMove;
     property OnColumnResize;
     property OnDblClick;
     property OnDrawColumnCell;
@@ -664,6 +681,7 @@ begin
 
   FMouseScrollTimer.Free;
   FDragScrollTimer.Free;
+  FColumnMoveBitmap.Free;
   FFooterCalculator.Free;
   FFilterController.Free;
   FPainter.Free;
@@ -772,6 +790,17 @@ end;
 function TCustomDatabaseGrid.CanSortColumn(const AColumn: TDatabaseGridColumn): Boolean;
 begin
   Result := (dgoSortMarking in FOptions) and (toButton in AColumn.Title.Options);
+end;
+
+function TCustomDatabaseGrid.CanStartColumnMove(const AShift: TShiftState; const AX, AY: Integer): Boolean;
+var
+  LThreshold: Integer;
+begin
+  LThreshold := ScaleMetric(TDatabaseGridSize.ColumnMoveThreshold);
+
+  Result := (dgoColumnMove in FOptions) and (ssLeft in AShift) and (FMouse.DownArea = gaTitle) and not FMouse.Resizing and
+    Assigned(FMouse.Column) and (FLayout.VisibleColumnCount > 1) and FColumns.Contains(FMouse.Column) and
+    ((Abs(AX - FMouse.DownPoint.X) > LThreshold) or (Abs(AY - FMouse.DownPoint.Y) > LThreshold));
 end;
 
 function TCustomDatabaseGrid.CreateMeasureBitmap: TBitmap;
@@ -2005,6 +2034,30 @@ begin
     SetEditorText(LField.Text, False);
 end;
 
+procedure TCustomDatabaseGrid.CaptureColumnMoveImage;
+var
+  LIndex: Integer;
+  LRect: TRect;
+begin
+  LIndex := FLayout.IndexOfVisibleColumn(FMouse.Column);
+
+  if LIndex < 0 then
+    Exit;
+
+  LRect := Rect(Max(FLayout.GetVisibleColumnLeft(LIndex), FLayout.DataLeft), FLayout.GetTitleTop(LIndex),
+    Min(FLayout.GetVisibleColumnRight(LIndex), ClientWidth), FLayout.DataTop);
+
+  if LRect.IsEmpty or not Canvas.ClipRect.Contains(LRect) then
+    Exit;
+
+  FMouse.ColumnMoveOffset := FMouse.DownPoint.X - LRect.Left;
+  FMouse.ColumnMoveTop := LRect.Top;
+
+  FColumnMoveBitmap := TBitmap.Create(LRect.Width, LRect.Height);
+
+  BitBlt(FColumnMoveBitmap.Canvas.Handle, 0, 0, LRect.Width, LRect.Height, Canvas.Handle, LRect.Left, LRect.Top, SRCCOPY);
+end;
+
 procedure TCustomDatabaseGrid.ChangeScale(AMultiplier, ADivider: Integer; AIsDpiChange: Boolean);
 begin
   inherited ChangeScale(AMultiplier, ADivider, AIsDpiChange);
@@ -2659,6 +2712,26 @@ begin
   begin
     FMouse.CellSelecting := False;
     FMouse.CheckBoxSelecting := False;
+
+    EndColumnMove(False);
+  end;
+
+  if FMouse.ColumnMoving then
+  begin
+    LDistance := FLayout.ScaleMetric(TDatabaseGridSize.HorizontalScrollStep);
+
+    if FMouse.DragPoint.X < FLayout.DataLeft then
+      LDistance := -LDistance;
+
+    LDistance := EnsureRange(FLayout.HorizontalPosition + LDistance, 0, Max(FLayout.ColumnsWidth - FLayout.DataRect.Width, 0));
+
+    if LDistance <> FLayout.HorizontalPosition then
+    begin
+      SetHorizontalPosition(LDistance);
+      UpdateColumnDropIndex(FMouse.DragPoint.X);
+    end;
+
+    Exit;
   end;
 
   if not FMouse.CellSelecting and not FMouse.CheckBoxSelecting then
@@ -2907,6 +2980,49 @@ begin
     FEditorPopupClosedByClick := FPopupColumn;
     FEditorPopupClosedTicks := GetTickCount64;
   end;
+end;
+
+procedure TCustomDatabaseGrid.EndColumnMove(const AAccept: Boolean);
+var
+  LColumn, LDropColumn: TDatabaseGridColumn;
+  LDropIndex: Integer;
+begin
+  if not FMouse.ColumnMoving then
+    Exit;
+
+  LColumn := FMouse.Column;
+  LDropIndex := FMouse.ColumnDropIndex;
+
+  FMouse.Column := nil;
+  FMouse.ColumnDropIndex := -1;
+  FMouse.ColumnMoving := False;
+
+  FreeAndNil(FColumnMoveBitmap);
+
+  if Assigned(FDragScrollTimer) then
+    FDragScrollTimer.Enabled := False;
+
+  Winapi.Windows.SetCursor(Screen.Cursors[crDefault]);
+
+  Invalidate;
+
+  if not AAccept or (LDropIndex < 0) or (LDropIndex > FLayout.VisibleColumnCount) or not FColumns.Contains(LColumn) then
+    Exit;
+
+  if LDropIndex = FLayout.VisibleColumnCount then
+    MoveColumn(LColumn, FLayout.VisibleColumns[LDropIndex - 1].Index)
+  else
+  begin
+    LDropColumn := FLayout.VisibleColumns[LDropIndex];
+
+    if LDropColumn.Index > LColumn.Index then
+      MoveColumn(LColumn, LDropColumn.Index - 1)
+    else
+      MoveColumn(LColumn, LDropColumn.Index);
+  end;
+
+  if Assigned(FOnColumnMove) then
+    FOnColumnMove(Self, LColumn);
 end;
 
 procedure TCustomDatabaseGrid.EndEdit;
@@ -3185,6 +3301,13 @@ end;
 
 procedure TCustomDatabaseGrid.KeyDown(var AKey: Word; AShift: TShiftState);
 begin
+  if FMouse.ColumnMoving and (AKey = vkEscape) then
+  begin
+    EndColumnMove(False);
+
+    AKey := 0;
+  end;
+
   if FMouse.Scrolling then
   begin
     StopMouseScrolling;
@@ -3398,11 +3521,14 @@ begin
   if AButton <> mbLeft then
     Exit;
 
+  EndColumnMove(False);
+
   FMouse.DownArea := GetAreaAt(AX, AY);
   FMouse.Column := nil;
   FMouse.CellSelecting := False;
   FMouse.CheckBoxSelecting := False;
   FMouse.ClickColumn := nil;
+  FMouse.DownPoint := Point(AX, AY);
   FMouse.RecordMoving := False;
   FMouse.DropIndex := -1;
 
@@ -3462,13 +3588,22 @@ begin
     Exit;
   end;
 
-  if GetAreaAt(AX, AY) = gaTitle then
+  if not FMouse.ColumnMoving and (GetAreaAt(AX, AY) = gaTitle) then
     SetHotTitleColumn(FLayout.GetTitleColumnAt(AX, AY, LLeft))
   else
     SetHotTitleColumn(nil);
 
   if FMouse.Resizing and FColumns.Contains(FMouse.Column) then
     ResizeColumn(FMouse.Column, Max(FMouse.ResizeWidth + AX - FMouse.ResizeOrigin, FLayout.ScaleMetric(TDatabaseGridSize.MinColumnWidth)))
+  else
+  if FMouse.ColumnMoving then
+  begin
+    UpdateDragScrolling(AX, AY);
+    UpdateColumnDropIndex(AX);
+  end
+  else
+  if CanStartColumnMove(AShift, AX, AY) then
+    StartColumnMove(AX, AY)
   else
   if FMouse.RecordMoving and (ssLeft in AShift) then
     UpdateDropIndex(AY)
@@ -3505,6 +3640,9 @@ begin
     if FColumns.Contains(LColumn) and Assigned(FOnColumnResize) then
       FOnColumnResize(Self, LColumn);
   end
+  else
+  if FMouse.ColumnMoving then
+    EndColumnMove(True)
   else
   if (FMouse.DownArea = gaTitle) and Assigned(LColumn) and (GetAreaAt(AX, AY) = gaTitle) and
     (FLayout.GetTitleColumnAt(AX, AY, LLeft) = LColumn) then
@@ -3550,6 +3688,31 @@ begin
 
   if Assigned(FDragScrollTimer) then
     FDragScrollTimer.Enabled := False;
+end;
+
+procedure TCustomDatabaseGrid.MoveColumn(const AColumn: TDatabaseGridColumn; const AIndex: Integer);
+var
+  LCurrentColumn: TDatabaseGridColumn;
+begin
+  if not FColumns.Contains(AColumn) or (AIndex < 0) or (AIndex >= FColumns.Count) or (AColumn.Index = AIndex) then
+    Exit;
+
+  if Assigned(FEditColumn) then
+    EndEdit;
+
+  CollapseCellRange;
+
+  LCurrentColumn := GetCurrentColumn;
+
+  FColumns.BeginUpdate;
+  try
+    AColumn.Index := AIndex;
+
+    if Assigned(LCurrentColumn) then
+      FCurrentColumnIndex := LCurrentColumn.Index;
+  finally
+    FColumns.EndUpdate;
+  end;
 end;
 
 procedure TCustomDatabaseGrid.MoveCurrentColumn(const ADistance: Integer);
@@ -3703,6 +3866,7 @@ begin
   Canvas.Font.Height := FLayout.FontHeight;
 
   LState.ClientRect := ClientRect;
+  LState.ColumnDropIndex := if FMouse.ColumnMoving then FMouse.ColumnDropIndex else -1;
   LState.CurrentColumn := GetCurrentColumn;
   LState.DrawColumnCell := nil;
   LState.DrawFooterCell := nil;
@@ -3751,7 +3915,22 @@ begin
   if FSearchPanel.Visible and (spoHighlightMatches in FSearchPanel.Options) then
     LState.SearchWords := AnsiUpperCase(FFilterController.Text).Split([' '], TStringSplitOptions.ExcludeEmpty);
 
+  if FMouse.ColumnMoving then
+  begin
+    if not Assigned(FColumnMoveBitmap) then
+    begin
+      FPainter.Paint(Canvas, LState);
+
+      CaptureColumnMoveImage;
+    end;
+
+    LState.PressedTitleColumn := FMouse.Column;
+  end;
+
   FPainter.Paint(Canvas, LState);
+
+  if FMouse.ColumnMoving then
+    PaintColumnMoveImage;
 
   if FMouse.Scrolling then
     PaintDatabaseGridGlyph(Canvas, GetMouseScrollIndicatorRect, glMouseScroll, FStyledColors.DataForeground);
@@ -3799,6 +3978,36 @@ begin
     end;
   finally
     ReleaseDC(Handle, LDC);
+  end;
+end;
+
+procedure TCustomDatabaseGrid.PaintColumnMoveImage;
+var
+  LBlendFunction: TBlendFunction;
+  LRect: TRect;
+  LSavedDC: Integer;
+begin
+  if not Assigned(FColumnMoveBitmap) then
+    Exit;
+
+  LRect := Bounds(FMouse.DragPoint.X - FMouse.ColumnMoveOffset, FMouse.ColumnMoveTop, FColumnMoveBitmap.Width, FColumnMoveBitmap.Height);
+
+  LBlendFunction.BlendOp := AC_SRC_OVER;
+  LBlendFunction.BlendFlags := 0;
+  LBlendFunction.SourceConstantAlpha := DATABASE_GRID_COLUMN_MOVE_ALPHA;
+  LBlendFunction.AlphaFormat := 0;
+
+  LSavedDC := SaveDC(Canvas.Handle);
+  try
+    IntersectClipRect(Canvas.Handle, FLayout.DataLeft, FLayout.TitleTop, ClientWidth, FLayout.DataTop);
+
+    Winapi.Windows.AlphaBlend(Canvas.Handle, LRect.Left, LRect.Top, LRect.Width, LRect.Height, FColumnMoveBitmap.Canvas.Handle, 0, 0,
+      LRect.Width, LRect.Height, LBlendFunction);
+
+    Canvas.Brush.Color := FStyledColors.ActiveRowBackground;
+    Canvas.FrameRect(LRect);
+  finally
+    RestoreDC(Canvas.Handle, LSavedDC);
   end;
 end;
 
@@ -4503,6 +4712,9 @@ begin
     if not (dgoMiddleClickAutoscroll in FOptions) then
       StopMouseScrolling;
 
+    if not (dgoColumnMove in FOptions) then
+      EndColumnMove(False);
+
     if not (dgoEditing in FOptions) then
     begin
       HideEditor;
@@ -4826,6 +5038,18 @@ begin
   LPopup.Popup(LRect);
 end;
 
+procedure TCustomDatabaseGrid.StartColumnMove(const AX, AY: Integer);
+begin
+  FMouse.ColumnDropIndex := -1;
+  FMouse.ColumnMoving := True;
+  FMouse.TitlePressed := False;
+
+  SetHotTitleColumn(nil);
+  UpdateDragScrolling(AX, AY);
+  UpdateColumnDropIndex(AX);
+  Invalidate;
+end;
+
 procedure TCustomDatabaseGrid.StartMouseScrolling(const AX, AY: Integer);
 begin
   if Assigned(FEditColumn) then
@@ -4930,7 +5154,10 @@ var
 begin
   FMouse.DragPoint := Point(AX, AY);
 
-  LOutside := (AY < FLayout.DataTop) or (AY >= FLayout.DataRect.Bottom);
+  if FMouse.ColumnMoving then
+    LOutside := (AX < FLayout.DataLeft) or (AX >= FLayout.DataRect.Right)
+  else
+    LOutside := (AY < FLayout.DataTop) or (AY >= FLayout.DataRect.Bottom);
 
   if LOutside and not Assigned(FDragScrollTimer) then
   begin
@@ -4942,6 +5169,29 @@ begin
 
   if Assigned(FDragScrollTimer) then
     FDragScrollTimer.Enabled := LOutside;
+end;
+
+procedure TCustomDatabaseGrid.UpdateColumnDropIndex(const AX: Integer);
+var
+  LDropIndex, LSourceIndex: Integer;
+begin
+  LSourceIndex := FLayout.IndexOfVisibleColumn(FMouse.Column);
+  LDropIndex := FLayout.GetColumnDropIndexAt(EnsureRange(AX, FLayout.DataLeft, Max(FLayout.DataRect.Right - 1, FLayout.DataLeft)));
+
+  if (LSourceIndex < 0) or (LDropIndex = LSourceIndex) or (LDropIndex = LSourceIndex + 1) then
+    LDropIndex := -1;
+
+  Winapi.Windows.SetCursor(Screen.Cursors[crDrag]);
+
+  if LDropIndex <> FMouse.ColumnDropIndex then
+  begin
+    FMouse.ColumnDropIndex := LDropIndex;
+
+    Invalidate;
+  end
+  else
+  if HandleAllocated then
+    InvalidateRect(Handle, Rect(0, FLayout.TitleTop, ClientWidth, FLayout.DataTop), False);
 end;
 
 procedure TCustomDatabaseGrid.UpdateDataSetFeatures;
@@ -5227,6 +5477,13 @@ begin
   FFooterCalculator.Calculate;
 
   Invalidate;
+end;
+
+procedure TCustomDatabaseGrid.WMCancelMode(var AMessage: TWMCancelMode);
+begin
+  EndColumnMove(False);
+
+  inherited;
 end;
 
 procedure TCustomDatabaseGrid.WMCommand(var AMessage: TWMCommand);

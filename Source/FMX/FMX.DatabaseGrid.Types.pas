@@ -51,8 +51,9 @@ type
   TDatabaseGridIndicatorOption = (ioShowRowIndicator, ioShowCheckBox);
   TDatabaseGridIndicatorOptions = set of TDatabaseGridIndicatorOption;
 
-  TDatabaseGridOption = (dgoAlwaysShowSelection, dgoAutoFitColumns, dgoColumnResize, dgoEditing, dgoEnterAsTab, dgoExtendVerticalLines,
-    dgoFadeExtendedLines, dgoMiddleClickAutoscroll, dgoMultiSelect, dgoShowHints, dgoShowMemoText, dgoSortMarking, dgoTextOverflow);
+  TDatabaseGridOption = (dgoAlwaysShowSelection, dgoAutoFitColumns, dgoColumnMove, dgoColumnResize, dgoEditing, dgoEnterAsTab,
+    dgoExtendVerticalLines, dgoFadeExtendedLines, dgoMiddleClickAutoscroll, dgoMultiSelect, dgoShowHints, dgoShowMemoText, dgoSortMarking,
+    dgoTextOverflow);
   TDatabaseGridOptions = set of TDatabaseGridOption;
 
   TDatabaseGridSearchPanelOption = (spoClearResetsItems, spoFilterOnTyping, spoHighlightFiltering, spoHighlightMatches, spoHighlightOnFocus,

@@ -165,6 +165,7 @@ type
   TDatabaseGridColumns = class(TOwnedCollection)
   strict private
     FAutoCreated: Boolean;
+    FAutoCreatedFieldNames: TArray<string>;
     FAutoCreating: Boolean;
     FOnChange: TNotifyEvent;
     FOnFilterChange: TNotifyEvent;
@@ -850,20 +851,23 @@ end;
 
 function TDatabaseGridColumns.MatchesFields(const ADataSet: TDataSet): Boolean;
 var
-  LColumnIndex: Integer;
+  LNameIndex: Integer;
 begin
-  LColumnIndex := 0;
+  if Count <> Length(FAutoCreatedFieldNames) then
+    Exit(False);
+
+  LNameIndex := 0;
 
   for var LIndex := 0 to ADataSet.FieldCount - 1 do
   if ADataSet.Fields[LIndex].Visible then
   begin
-    if (LColumnIndex >= Count) or not SameText(Items[LColumnIndex].FieldName, ADataSet.Fields[LIndex].FieldName) then
+    if (LNameIndex >= Count) or not SameText(FAutoCreatedFieldNames[LNameIndex], ADataSet.Fields[LIndex].FieldName) then
       Exit(False);
 
-    Inc(LColumnIndex);
+    Inc(LNameIndex);
   end;
 
-  Result := LColumnIndex = Count;
+  Result := LNameIndex = Count;
 end;
 
 function TDatabaseGridColumns.GetItem(const AIndex: Integer): TDatabaseGridColumn;
@@ -941,6 +945,11 @@ begin
     EndUpdate;
     FAutoCreating := False;
   end;
+
+  SetLength(FAutoCreatedFieldNames, Count);
+
+  for var LIndex := 0 to Count - 1 do
+    FAutoCreatedFieldNames[LIndex] := Items[LIndex].FieldName;
 
   FAutoCreated := True;
 end;

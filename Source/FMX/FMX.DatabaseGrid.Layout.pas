@@ -68,6 +68,8 @@ type
     function GetAreaAt(const AX, AY: Integer): TDatabaseGridArea;
     function GetCheckBoxRect(const ATop: Integer): TRect;
     function GetColumnAt(const AX: Integer; out ALeft: Integer): TDatabaseGridColumn;
+    function GetColumnDropIndexAt(const AX: Integer): Integer;
+    function GetColumnDropLeft(const ADropIndex: Integer): Integer;
     function GetColumnWidth(const AColumn: TDatabaseGridColumn): Integer;
     function GetEditButtonWidth: Integer;
     function GetResizeColumnAt(const AX: Integer): TDatabaseGridColumn;
@@ -212,6 +214,23 @@ begin
   Inc(ALeft, FColumnPlaces[LLow].Offset);
 
   Result := FColumnPlaces[LLow].Column;
+end;
+
+function TDatabaseGridLayout.GetColumnDropIndexAt(const AX: Integer): Integer;
+begin
+  for var LIndex := 0 to High(FColumnPlaces) do
+  if AX < GetVisibleColumnLeft(LIndex) + FColumnPlaces[LIndex].Width div 2 then
+    Exit(LIndex);
+
+  Result := Length(FColumnPlaces);
+end;
+
+function TDatabaseGridLayout.GetColumnDropLeft(const ADropIndex: Integer): Integer;
+begin
+  if ADropIndex < Length(FColumnPlaces) then
+    Result := GetVisibleColumnLeft(ADropIndex)
+  else
+    Result := GetColumnsRight;
 end;
 
 function TDatabaseGridLayout.GetColumnWidth(const AColumn: TDatabaseGridColumn): Integer;
