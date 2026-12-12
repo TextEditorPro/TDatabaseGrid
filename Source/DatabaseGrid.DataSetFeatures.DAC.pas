@@ -25,6 +25,7 @@ type
     FServerQueries: TDictionary<TDataSet, TDatabaseGridServerQuery>;
     function CanFilterOnServer(const ADataSet: TCustomDADataSet; const AQuery: TDatabaseGridServerQuery; const AStored: Boolean): Boolean;
     function CanUseServer(const ADataSet: TCustomDADataSet; const AStored: Boolean): Boolean;
+    function CreateHelperQuery(const ADataSet: TCustomDADataSet; const ASQL: string): TCustomDADataSet;
     function GetCondition(const AQuery: TDatabaseGridServerQuery; const AExceptFieldName: string): string;
     function GetQuerySQL(const ADataSet: TCustomDADataSet; const AExceptFieldName: string): string;
     function ReopenWithQuery(const ADataSet: TCustomDADataSet; const AQuery, AFallbackQuery: TDatabaseGridServerQuery;
@@ -278,6 +279,23 @@ begin
     Exit(False);
 
   Result := AStored or not ADataSet.Fetched;
+end;
+
+function TDatabaseGridDACDataSetFeatures.CreateHelperQuery(const ADataSet: TCustomDADataSet; const ASQL: string): TCustomDADataSet;
+begin
+  Result := TCustomDADataSetClass(ADataSet.ClassType).Create(nil);
+  try
+    Result.Connection := ADataSet.Connection;
+    TCustomDADataSetAccess(Result).Transaction := TCustomDADataSetAccess(ADataSet).Transaction;
+    Result.SQL.Text := ASQL;
+    Result.Macros.AssignValues(ADataSet.Macros);
+    Result.Params.Assign(ADataSet.Params);
+    Result.UniDirectional := True;
+  except
+    Result.Free;
+
+    raise;
+  end;
 end;
 
 function TDatabaseGridDACDataSetFeatures.GetCondition(const AQuery: TDatabaseGridServerQuery; const AExceptFieldName: string): string;
@@ -661,13 +679,9 @@ begin
   if not Assigned(LDataSet.Connection) or (Trim(LDataSet.SQL.Text) = '') then
     Exit(False);
 
-  LQuery := TCustomDADataSetClass(LDataSet.ClassType).Create(nil);
+  LQuery := CreateHelperQuery(LDataSet, 'SELECT DISTINCT ' + AField.FieldName + ' FROM (' + GetQuerySQL(LDataSet, AField.FieldName) +
+    ') ' + sLineBreak + 'ORDER BY 1');
   try
-    LQuery.Connection := LDataSet.Connection;
-    LQuery.SQL.Text := 'SELECT DISTINCT ' + AField.FieldName + ' FROM (' + GetQuerySQL(LDataSet, AField.FieldName) + ') ' +
-      sLineBreak + 'ORDER BY 1';
-    LQuery.Params.Assign(LDataSet.Params);
-    LQuery.UniDirectional := True;
     LQuery.Open;
 
     LField := LQuery.FieldByName(AField.FieldName);
@@ -723,12 +737,8 @@ begin
       LColumns := LColumns + ', SUM(' + LField.FieldName + '), COUNT(' + LField.FieldName + ')';
   end;
 
-  LQuery := TCustomDADataSetClass(LDataSet.ClassType).Create(nil);
+  LQuery := CreateHelperQuery(LDataSet, 'SELECT ' + LColumns + ' FROM (' + GetQuerySQL(LDataSet, '') + ')');
   try
-    LQuery.Connection := LDataSet.Connection;
-    LQuery.SQL.Text := 'SELECT ' + LColumns + ' FROM (' + GetQuerySQL(LDataSet, '') + ')';
-    LQuery.Params.Assign(LDataSet.Params);
-    LQuery.UniDirectional := True;
     LQuery.Open;
 
     LFieldIndex := 1;

@@ -12,11 +12,15 @@ uses
 {$ENDIF};
 
 type
+  TDatabaseGridWantKeyEvent = function(const ASender: TObject; const AKey: Word): Boolean of object;
+
 {$IFDEF ALPHASKINS}
   TDatabaseGridSearchPanelComboBox = class(TsComboBox)
   strict private
     FCustomBackground: TColor;
     FCustomForeground: TColor;
+    FOnWantKey: TDatabaseGridWantKeyEvent;
+    procedure CMWantSpecialKey(var AMessage: TCMWantSpecialKey); message CM_WANTSPECIALKEY;
     procedure SetCustomBackground(const AValue: TColor);
     procedure SetCustomForeground(const AValue: TColor);
   protected
@@ -26,18 +30,22 @@ type
     procedure DoDropDown; override;
     property CustomBackground: TColor read FCustomBackground write SetCustomBackground;
     property CustomForeground: TColor read FCustomForeground write SetCustomForeground;
+    property OnWantKey: TDatabaseGridWantKeyEvent read FOnWantKey write FOnWantKey;
   end;
 
   TDatabaseGridSearchPanelEdit = class(TsEdit)
   strict private
     FCustomBackground: TColor;
     FCustomForeground: TColor;
+    FOnWantKey: TDatabaseGridWantKeyEvent;
+    procedure CMWantSpecialKey(var AMessage: TCMWantSpecialKey); message CM_WANTSPECIALKEY;
     procedure SetCustomBackground(const AValue: TColor);
     procedure SetCustomForeground(const AValue: TColor);
   public
     constructor Create(AOwner: TComponent); override;
     property CustomBackground: TColor read FCustomBackground write SetCustomBackground;
     property CustomForeground: TColor read FCustomForeground write SetCustomForeground;
+    property OnWantKey: TDatabaseGridWantKeyEvent read FOnWantKey write FOnWantKey;
   end;
 {$ELSE}
   TDatabaseGridSearchPanelComboBox = class(TComboBox)
@@ -46,6 +54,8 @@ type
     FCustomBackground: TColor;
     FCustomBrush: TBrush;
     FCustomForeground: TColor;
+    FOnWantKey: TDatabaseGridWantKeyEvent;
+    procedure CMWantSpecialKey(var AMessage: TCMWantSpecialKey); message CM_WANTSPECIALKEY;
     procedure SetBorderColor(const AValue: TColor);
     procedure SetCustomBackground(const AValue: TColor);
     procedure SetCustomForeground(const AValue: TColor);
@@ -58,6 +68,7 @@ type
     property BorderColor: TColor read FBorderColor write SetBorderColor;
     property CustomBackground: TColor read FCustomBackground write SetCustomBackground;
     property CustomForeground: TColor read FCustomForeground write SetCustomForeground;
+    property OnWantKey: TDatabaseGridWantKeyEvent read FOnWantKey write FOnWantKey;
   end;
 
   TDatabaseGridSearchPanelEdit = class(TEdit)
@@ -66,7 +77,9 @@ type
     FCustomBackground: TColor;
     FCustomBrush: TBrush;
     FCustomForeground: TColor;
+    FOnWantKey: TDatabaseGridWantKeyEvent;
     function HasThemedBorder: Boolean;
+    procedure CMWantSpecialKey(var AMessage: TCMWantSpecialKey); message CM_WANTSPECIALKEY;
     procedure RedrawBorder;
     procedure SetBorderColor(const AValue: TColor);
     procedure SetCustomBackground(const AValue: TColor);
@@ -84,6 +97,7 @@ type
     property BorderColor: TColor read FBorderColor write SetBorderColor;
     property CustomBackground: TColor read FCustomBackground write SetCustomBackground;
     property CustomForeground: TColor read FCustomForeground write SetCustomForeground;
+    property OnWantKey: TDatabaseGridWantKeyEvent read FOnWantKey write FOnWantKey;
   end;
 {$ENDIF}
 
@@ -127,7 +141,9 @@ type
     FSearchPanel: TDatabaseGridSearchPanel;
     FTimer: TTimer;
     FUpdating: Boolean;
+    function ComboBoxWantKey(const ASender: TObject; const AKey: Word): Boolean;
     function CreateButton(const AGlyph: TDatabaseGridGlyph; const AOnClick: TNotifyEvent): TDatabaseGridSearchPanelButton;
+    function EditWantKey(const ASender: TObject; const AKey: Word): Boolean;
     function GetBackgroundColor: TColor;
     function GetComboBoxItem(const AComboBox: TObject): TDatabaseGridSearchPanelItem;
     function GetControlBounds: TArray<TRect>;
@@ -220,6 +236,14 @@ begin
   FCustomForeground := TColors.SysNone;
 end;
 
+procedure TDatabaseGridSearchPanelComboBox.CMWantSpecialKey(var AMessage: TCMWantSpecialKey);
+begin
+  if Assigned(FOnWantKey) and FOnWantKey(Self, AMessage.CharCode) then
+    AMessage.Result := 1
+  else
+    inherited;
+end;
+
 procedure TDatabaseGridSearchPanelComboBox.CloseUp;
 begin
   inherited CloseUp;
@@ -258,6 +282,14 @@ begin
 
   FCustomBackground := TColors.SysNone;
   FCustomForeground := TColors.SysNone;
+end;
+
+procedure TDatabaseGridSearchPanelEdit.CMWantSpecialKey(var AMessage: TCMWantSpecialKey);
+begin
+  if Assigned(FOnWantKey) and FOnWantKey(Self, AMessage.CharCode) then
+    AMessage.Result := 1
+  else
+    inherited;
 end;
 
 procedure TDatabaseGridSearchPanelEdit.SetCustomBackground(const AValue: TColor);
@@ -339,6 +371,14 @@ begin
   inherited Destroy;
 
   FCustomBrush.Free;
+end;
+
+procedure TDatabaseGridSearchPanelComboBox.CMWantSpecialKey(var AMessage: TCMWantSpecialKey);
+begin
+  if Assigned(FOnWantKey) and FOnWantKey(Self, AMessage.CharCode) then
+    AMessage.Result := 1
+  else
+    inherited;
 end;
 
 procedure TDatabaseGridSearchPanelComboBox.SetBorderColor(const AValue: TColor);
@@ -429,6 +469,14 @@ end;
 function TDatabaseGridSearchPanelEdit.HasThemedBorder: Boolean;
 begin
   Result := (BorderStyle = bsSingle) and Ctl3D and StyleServices.Enabled and StyleServices.IsSystemStyle;
+end;
+
+procedure TDatabaseGridSearchPanelEdit.CMWantSpecialKey(var AMessage: TCMWantSpecialKey);
+begin
+  if Assigned(FOnWantKey) and FOnWantKey(Self, AMessage.CharCode) then
+    AMessage.Result := 1
+  else
+    inherited;
 end;
 
 procedure TDatabaseGridSearchPanelEdit.CreateWnd;
@@ -740,6 +788,18 @@ begin
   inherited Destroy;
 end;
 
+function TDatabaseGridSearchPanelControls.ComboBoxWantKey(const ASender: TObject; const AKey: Word): Boolean;
+var
+  LItem: TDatabaseGridSearchPanelItem;
+begin
+  if TDatabaseGridSearchPanelComboBox(ASender).DroppedDown then
+    Exit((AKey = VK_RETURN) or (AKey = VK_ESCAPE));
+
+  LItem := GetComboBoxItem(ASender);
+
+  Result := (AKey = VK_RETURN) and Assigned(LItem) and Assigned(LItem.OnAccept);
+end;
+
 function TDatabaseGridSearchPanelControls.CreateButton(const AGlyph: TDatabaseGridGlyph;
   const AOnClick: TNotifyEvent): TDatabaseGridSearchPanelButton;
 begin
@@ -748,6 +808,11 @@ begin
   Result.Parent := FParent;
   Result.Glyph := AGlyph;
   Result.OnClick := AOnClick;
+end;
+
+function TDatabaseGridSearchPanelControls.EditWantKey(const ASender: TObject; const AKey: Word): Boolean;
+begin
+  Result := (AKey = VK_RETURN) or (AKey = VK_ESCAPE) and ((FEdit.Text <> '') or not FAppliedText.IsEmpty);
 end;
 
 function TDatabaseGridSearchPanelControls.GetBackgroundColor: TColor;
@@ -983,6 +1048,7 @@ begin
   FEdit.OnChange := EditChange;
   FEdit.OnKeyDown := EditKeyDown;
   FEdit.OnKeyPress := EditKeyPress;
+  FEdit.OnWantKey := EditWantKey;
 
   FFilterButton := CreateButton(glFilter, FilterButtonClick);
   FRefreshButton := CreateButton(glRefresh, RefreshButtonClick);
@@ -1313,6 +1379,7 @@ begin
     LComboBox.OnExit := ComboBoxExit;
     LComboBox.OnKeyDown := ComboBoxKeyDown;
     LComboBox.OnKeyPress := ComboBoxKeyPress;
+    LComboBox.OnWantKey := ComboBoxWantKey;
 
     FComboBoxes.Add(LComboBox);
   end;

@@ -784,7 +784,7 @@ begin
     ApplyFilter;
   end
   else
-  if (AKey = vkEscape) or (AKey = 0) and (AKeyChar = TControlCharacters.Escape) then
+  if ((AKey = vkEscape) or (AKey = 0) and (AKeyChar = TControlCharacters.Escape)) and (not FEdit.Text.IsEmpty or not FAppliedText.IsEmpty) then
   begin
     AKey := 0;
     AKeyChar := TControlCharacters.Null;
