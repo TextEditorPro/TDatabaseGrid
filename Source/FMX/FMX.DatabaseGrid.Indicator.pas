@@ -47,13 +47,19 @@ type
     property Items[const ACommand: TDatabaseGridTitleMenuCommand]: TDatabaseGridTitleMenuCommandItem read GetItem; default;
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
   published
+    property AutoFitColumns: TDatabaseGridTitleMenuCommandItem index Ord(tmcAutoFitColumns) read GetCommand write SetCommand;
     property Export: TDatabaseGridTitleMenuCommandItem index Ord(tmcExport) read GetCommand write SetCommand;
+    property FilterOnTyping: TDatabaseGridTitleMenuCommandItem index Ord(tmcFilterOnTyping) read GetCommand write SetCommand;
     property InvertSelection: TDatabaseGridTitleMenuCommandItem index Ord(tmcInvertSelection) read GetCommand write SetCommand;
     property JumpToColumn: TDatabaseGridTitleMenuCommandItem index Ord(tmcJumpToColumn) read GetCommand write SetCommand;
     property JumpToFirstColumn: TDatabaseGridTitleMenuCommandItem index Ord(tmcJumpToFirstColumn) read GetCommand write SetCommand;
     property JumpToLastColumn: TDatabaseGridTitleMenuCommandItem index Ord(tmcJumpToLastColumn) read GetCommand write SetCommand;
     property ResetZoom: TDatabaseGridTitleMenuCommandItem index Ord(tmcResetZoom) read GetCommand write SetCommand;
+    property RestoreDefaultLayout: TDatabaseGridTitleMenuCommandItem index Ord(tmcRestoreDefaultLayout) read GetCommand
+      write SetCommand;
+    property SearchColumns: TDatabaseGridTitleMenuCommandItem index Ord(tmcSearchColumns) read GetCommand write SetCommand;
     property SelectAll: TDatabaseGridTitleMenuCommandItem index Ord(tmcSelectAll) read GetCommand write SetCommand;
+    property ShowColumns: TDatabaseGridTitleMenuCommandItem index Ord(tmcShowColumns) read GetCommand write SetCommand;
     property UnselectAll: TDatabaseGridTitleMenuCommandItem index Ord(tmcUnselectAll) read GetCommand write SetCommand;
     property ZoomIn: TDatabaseGridTitleMenuCommandItem index Ord(tmcZoomIn) read GetCommand write SetCommand;
     property ZoomOut: TDatabaseGridTitleMenuCommandItem index Ord(tmcZoomOut) read GetCommand write SetCommand;

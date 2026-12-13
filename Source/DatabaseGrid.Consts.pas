@@ -78,7 +78,7 @@ type
   const
     AutoSizeRowCount = 100;
     ColumnFilterOptions = [cfoShowFilterIcon, cfoDropDownShadow, cfoDropDownSizeable, cfoShowValueList];
-    ColumnOptions = [coAutoFit, coFilterValueList];
+    ColumnOptions = [coAutoFit, coFilterValueList, coSearch];
     ColumnWidth = 100;
     DropDownRowCount = 12;
     Height = 120;
@@ -91,7 +91,7 @@ type
     SearchPanelItemWidth = 100;
     SearchPanelOptions = [spoShowRefreshButton];
     TitleMaxLineCount = 3;
-    TitleMenuHiddenCommands = [tmcExport];
+    TitleMenuHiddenCommands = [tmcExport, tmcRestoreDefaultLayout, tmcSearchColumns, tmcShowColumns];
     TitleMenuOptions = [tmoShowDropDownSign, tmoTitleButton];
     TitleOptions = [toButton];
     ValueListLimit = 500;

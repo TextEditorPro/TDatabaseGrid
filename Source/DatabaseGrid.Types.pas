@@ -35,8 +35,10 @@ type
   TDatabaseGridColumnFilterOperator = (foNone, foValues, foEquals, foNotEquals, foContains, foNotContains, foBeginsWith,
     foEndsWith, foGreater, foGreaterOrEqual, foLess, foLessOrEqual, foBetween, foEmpty, foNotEmpty);
 
-  TDatabaseGridColumnOption = (coAutoFit, coFilterValueList, coReadOnly, coShowImageAndText);
+  TDatabaseGridColumnOption = (coAutoFit, coFilterValueList, coReadOnly, coSearch, coShowImageAndText);
   TDatabaseGridColumnOptions = set of TDatabaseGridColumnOption;
+
+  TDatabaseGridColumnsDialogKind = (cdkVisibleColumns, cdkSearchColumns);
 
   TDatabaseGridColumnFilterOption = (cfoShowFilterIcon, cfoDropDownShadow, cfoDropDownSizeable, cfoShowValueList);
   TDatabaseGridColumnFilterOptions = set of TDatabaseGridColumnFilterOption;
@@ -62,7 +64,7 @@ type
   TDatabaseGridRowPanelSign = (rpsChevron, rpsPlusMinus);
 
   TDatabaseGridSearchPanelOption = (spoClearResetsItems, spoFilterOnTyping, spoHighlightFiltering, spoHighlightMatches, spoHighlightOnFocus,
-    spoShowRefreshButton);
+    spoNumbersFromStart, spoShowRefreshButton);
   TDatabaseGridSearchPanelOptions = set of TDatabaseGridSearchPanelOption;
 
   TDatabaseGridSortMarker = (smNone, smAscending, smDescending);
@@ -70,7 +72,8 @@ type
   TDatabaseGridSortOrder = (soAscending, soDescending);
 
   TDatabaseGridTitleMenuCommand = (tmcSelectAll, tmcInvertSelection, tmcUnselectAll, tmcJumpToColumn, tmcJumpToFirstColumn,
-    tmcJumpToLastColumn, tmcExport, tmcZoomIn, tmcZoomOut, tmcResetZoom);
+    tmcJumpToLastColumn, tmcRestoreDefaultLayout, tmcShowColumns, tmcSearchColumns, tmcAutoFitColumns, tmcFilterOnTyping, tmcExport,
+    tmcZoomIn, tmcZoomOut, tmcResetZoom);
   TDatabaseGridTitleMenuCommands = set of TDatabaseGridTitleMenuCommand;
 
   TDatabaseGridTitleMenuOption = (tmoShowDropDownSign, tmoTitleButton);

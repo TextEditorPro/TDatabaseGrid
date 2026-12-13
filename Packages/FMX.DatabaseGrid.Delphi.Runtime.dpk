@@ -64,6 +64,7 @@ contains
   FMX.DatabaseGrid.Painter in '..\Source\FMX\FMX.DatabaseGrid.Painter.pas',
   FMX.DatabaseGrid.PopupForm in '..\Source\FMX\FMX.DatabaseGrid.PopupForm.pas',
   FMX.DatabaseGrid.RowPanel in '..\Source\FMX\FMX.DatabaseGrid.RowPanel.pas',
+  FMX.DatabaseGrid.SavedLayout in '..\Source\FMX\FMX.DatabaseGrid.SavedLayout.pas',
   FMX.DatabaseGrid.SearchPanel in '..\Source\FMX\FMX.DatabaseGrid.SearchPanel.pas',
   FMX.DatabaseGrid.SearchPanel.Controls in '..\Source\FMX\FMX.DatabaseGrid.SearchPanel.Controls.pas',
   FMX.DatabaseGrid.SelectedRows in '..\Source\FMX\FMX.DatabaseGrid.SelectedRows.pas',

@@ -104,6 +104,7 @@ type
   TDatabaseGridColumn = class(TCollectionItem)
   strict private
     FAlignment: TAlignment;
+    FColor: TAlphaColor;
     FDropDownRowCount: Integer;
     FEditor: TDatabaseGridEditorKind;
     FField: TField;
@@ -122,6 +123,7 @@ type
     function IsPickListStored: Boolean;
     procedure ImageValuesChange(ASender: TObject);
     procedure SetAlignment(const AValue: TAlignment);
+    procedure SetColor(const AValue: TAlphaColor);
     procedure SetDropDownRowCount(const AValue: Integer);
     procedure SetEditor(const AValue: TDatabaseGridEditorKind);
     procedure SetFieldName(const AValue: string);
@@ -148,6 +150,7 @@ type
     property Filter: TDatabaseGridColumnFilterCondition read FFilter;
   published
     property Alignment: TAlignment read FAlignment write SetAlignment default taLeftJustify;
+    property Color: TAlphaColor read FColor write SetColor default TAlphaColors.Null;
     property DropDownRowCount: Integer read FDropDownRowCount write SetDropDownRowCount default TDatabaseGridDefault.DropDownRowCount;
     property Editor: TDatabaseGridEditorKind read FEditor write SetEditor default ekAuto;
     property FieldName: string read FFieldName write SetFieldName;
@@ -582,6 +585,7 @@ begin
   TStringList(FImageValues).OnChange := ImageValuesChange;
   FUnlistedImageIndex := -1;
   FAlignment := taLeftJustify;
+  FColor := TAlphaColors.Null;
   FDropDownRowCount := TDatabaseGridDefault.DropDownRowCount;
   FOptions := TDatabaseGridDefault.ColumnOptions;
   FVisible := True;
@@ -607,6 +611,7 @@ begin
   with ASource as TDatabaseGridColumn do
   begin
     Self.FAlignment := FAlignment;
+    Self.FColor := FColor;
     Self.FDropDownRowCount := FDropDownRowCount;
     Self.FEditor := FEditor;
     Self.FFieldName := FFieldName;
@@ -714,6 +719,16 @@ begin
   if FAlignment <> AValue then
   begin
     FAlignment := AValue;
+
+    Changed(False);
+  end;
+end;
+
+procedure TDatabaseGridColumn.SetColor(const AValue: TAlphaColor);
+begin
+  if FColor <> AValue then
+  begin
+    FColor := AValue;
 
     Changed(False);
   end;

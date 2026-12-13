@@ -80,6 +80,8 @@ type
 
   TDatabaseGridSearchPanel = class(TPersistent)
   strict private
+    FAlwaysVisibleFieldName: string;
+    FAlwaysVisibleValue: string;
     FFilterDelay: Integer;
     FItems: TDatabaseGridSearchPanelItems;
     FOnChange: TNotifyEvent;
@@ -116,6 +118,8 @@ type
     property OnSetFocus: TNotifyEvent read FOnSetFocus write FOnSetFocus;
     property Text: string read FText write SetText;
   published
+    property AlwaysVisibleFieldName: string read FAlwaysVisibleFieldName write FAlwaysVisibleFieldName;
+    property AlwaysVisibleValue: string read FAlwaysVisibleValue write FAlwaysVisibleValue;
     property FilterDelay: Integer read FFilterDelay write SetFilterDelay default TDatabaseGridDefault.SearchPanelFilterDelay;
     property Items: TDatabaseGridSearchPanelItems read FItems write SetItems stored IsItemsStored;
     property Options: TDatabaseGridSearchPanelOptions read FOptions write SetOptions default TDatabaseGridDefault.SearchPanelOptions;
@@ -377,6 +381,8 @@ begin
   with ASource as TDatabaseGridSearchPanel do
   begin
     Self.FFilterDelay := FFilterDelay;
+    Self.FAlwaysVisibleFieldName := FAlwaysVisibleFieldName;
+    Self.FAlwaysVisibleValue := FAlwaysVisibleValue;
     Self.FOptions := FOptions;
     Self.FText := FText;
     Self.FTextHint := FTextHint;

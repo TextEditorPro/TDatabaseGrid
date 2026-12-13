@@ -6,7 +6,7 @@ uses
   System.Classes, System.SysUtils, Data.DB, DatabaseGrid, DatabaseGrid.Columns;
 
 type
-  TDatabaseGridExportFormat = (efText, efCsv, efHtml, efJson, efXlsx);
+  TDatabaseGridExportFormat = (efText, efCsv, efHtml, efJson, efXlsx, efRtf);
 
   TDatabaseGridExportOption = (eoBlobs, eoFooter, eoIsoDates, eoSelectedRows, eoTitles);
   TDatabaseGridExportOptions = set of TDatabaseGridExportOption;
@@ -17,10 +17,12 @@ type
     FColumns: TArray<TDatabaseGridColumn>;
     FCsvQuote: Char;
     FCsvSeparator: Char;
+    FFields: TArray<TField>;
     FFormatSettings: TFormatSettings;
     FGrid: TCustomDatabaseGrid;
     FOptions: TDatabaseGridExportOptions;
     FSheetName: string;
+    FSourceDataSet: TDataSet;
     FStream: TStream;
     function GetBase64(const AField: TField): string;
     function GetCellText(const AField: TField): string;
@@ -31,6 +33,7 @@ type
     function GetHtmlText(const AText: string): string;
     function GetJsonString(const AText: string): string;
     function GetJsonValue(const AField: TField): string;
+    function GetRtfText(const AText: string): string;
     function GetTabText(const AText: string): string;
     function GetTitleTexts: TArray<string>;
     function GetXlsxCellReference(const ARow, AColumnIndex: Integer): string;
@@ -39,6 +42,8 @@ type
     function GetXlsxSheetName: string;
     function GetXlsxStyles: string;
     function HasFooter: Boolean;
+    function TryOpenSourceDataSet: Boolean;
+    procedure EnumerateSourceRows(const ARowProc: TProc);
     procedure Flush;
     procedure Write(const AText: string);
     procedure WriteDelimited(const ACsv: Boolean);
@@ -46,6 +51,8 @@ type
     procedure WriteHtml;
     procedure WriteHtmlRow(const ATag: string; const ATexts: TArray<string>; const AAlignments: TArray<TAlignment>);
     procedure WriteJson;
+    procedure WriteRtf;
+    procedure WriteRtfRow(const ATexts: TArray<string>; const AAlignments: TArray<TAlignment>; const ABold, AHeader: Boolean);
     procedure WriteXlsx;
     procedure WriteXlsxCell(const ARow, AColumnIndex: Integer; const AField: TField);
     procedure WriteXlsxFooterCell(const ARow, AColumnIndex: Integer; const AColumn: TDatabaseGridColumn);
@@ -73,14 +80,18 @@ const
 implementation
 
 uses
-  System.Generics.Collections, System.Math, System.NetEncoding, System.Variants, System.Zip, Data.FmtBcd, DatabaseGrid.Consts,
-  DatabaseGrid.FieldValues, DatabaseGrid.Language, DatabaseGrid.Types;
+  System.Generics.Collections, System.Math, System.NetEncoding, System.Variants, System.Zip, Data.FmtBcd, Data.SqlTimSt,
+  DatabaseGrid.Consts, DatabaseGrid.DataSetFeatures, DatabaseGrid.FieldValues, DatabaseGrid.Language, DatabaseGrid.Types;
 
 const
   EXPORT_BUFFER_SIZE = 65536;
   HTML_STYLE = 'table{border-collapse:collapse;font:10pt "Segoe UI",sans-serif}' +
     'th,td{border:1px solid #d0d0d0;padding:2px 6px;vertical-align:top}th{background:#f0f0f0}' +
     'tfoot td{font-weight:bold;background:#f8f8f8}';
+  RTF_CELL_BORDERS = '\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10';
+  RTF_HEADER = '{\rtf1\ansi\deff0{\fonttbl{\f0\fnil Segoe UI;}}\fs18';
+  RTF_MIN_CELL_WIDTH = 300;
+  TWIPS_PER_INCH = 1440;
   XLSX_CONTENT_TYPES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
@@ -109,6 +120,30 @@ const
     'Target="worksheets/sheet1.xml"/>' +
     '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" ' +
     'Target="styles.xml"/></Relationships>';
+
+procedure CopyFieldFormat(const ASource, ATarget: TField);
+begin
+  if (ASource is TNumericField) and (ATarget is TNumericField) then
+    TNumericField(ATarget).DisplayFormat := TNumericField(ASource).DisplayFormat;
+
+  if (ASource is TFloatField) and (ATarget is TFloatField) then
+    TFloatField(ATarget).Currency := TFloatField(ASource).Currency
+  else
+  if (ASource is TBCDField) and (ATarget is TBCDField) then
+    TBCDField(ATarget).Currency := TBCDField(ASource).Currency
+  else
+  if (ASource is TFMTBCDField) and (ATarget is TFMTBCDField) then
+    TFMTBCDField(ATarget).Currency := TFMTBCDField(ASource).Currency
+  else
+  if (ASource is TDateTimeField) and (ATarget is TDateTimeField) then
+    TDateTimeField(ATarget).DisplayFormat := TDateTimeField(ASource).DisplayFormat
+  else
+  if (ASource is TSQLTimeStampField) and (ATarget is TSQLTimeStampField) then
+    TSQLTimeStampField(ATarget).DisplayFormat := TSQLTimeStampField(ASource).DisplayFormat
+  else
+  if (ASource is TBooleanField) and (ATarget is TBooleanField) then
+    TBooleanField(ATarget).DisplayValues := TBooleanField(ASource).DisplayValues;
+end;
 
 constructor TDatabaseGridExport.Create(const AGrid: TCustomDatabaseGrid);
 begin
@@ -152,6 +187,9 @@ begin
   if LExtension = '.xlsx' then
     AFormat := efXlsx
   else
+  if LExtension = '.rtf' then
+    AFormat := efRtf
+  else
     Result := False;
 end;
 
@@ -190,7 +228,7 @@ begin
   SetLength(Result, Length(FColumns));
 
   for var LIndex := 0 to High(FColumns) do
-    Result[LIndex] := GetCellText(FColumns[LIndex].Field);
+    Result[LIndex] := GetCellText(FFields[LIndex]);
 end;
 
 function TDatabaseGridExport.GetColumns: TArray<TDatabaseGridColumn>;
@@ -306,6 +344,39 @@ begin
   end;
 end;
 
+function TDatabaseGridExport.GetRtfText(const AText: string): string;
+var
+  LBuilder: TStringBuilder;
+  LCode: Integer;
+begin
+  LBuilder := TStringBuilder.Create(Length(AText));
+  try
+    for var LChar in AdjustLineBreaks(AText, tlbsLF) do
+      case LChar of
+        '\', '{', '}':
+          LBuilder.Append('\').Append(LChar);
+        TControlCharacters.LineFeed:
+          LBuilder.Append('\line ');
+        TControlCharacters.Tab:
+          LBuilder.Append('\tab ');
+      else
+        LCode := Ord(LChar);
+
+        if LCode < Ord(TCharacters.Space) then
+          Continue;
+
+        if LCode < 128 then
+          LBuilder.Append(LChar)
+        else
+          LBuilder.Append('\u').Append(Smallint(LCode)).Append('?');
+      end;
+
+    Result := LBuilder.ToString;
+  finally
+    LBuilder.Free;
+  end;
+end;
+
 function TDatabaseGridExport.GetTabText(const AText: string): string;
 begin
   if AText.IndexOfAny([TControlCharacters.Tab, TControlCharacters.LineFeed, TControlCharacters.CarriageReturn, '"']) < 0 then
@@ -407,6 +478,83 @@ begin
   Result := (eoFooter in FOptions) and FGrid.Footer.Visible;
 end;
 
+function TDatabaseGridExport.TryOpenSourceDataSet: Boolean;
+var
+  LDataSet: TDataSet;
+  LFeatures: TDatabaseGridDataSetFeatures;
+  LField: TField;
+  LFields: TArray<TField>;
+begin
+  LDataSet := GetDataSet;
+
+  if (eoSelectedRows in FOptions) and (FGrid.SelectedRows.Count > 0) or LDataSet.Filtered then
+    Exit(False);
+
+  for var LIndex := 0 to High(FFields) do
+  if Assigned(FFields[LIndex]) and ((FFields[LIndex].FieldKind <> fkData) or Assigned(FFields[LIndex].OnGetText)) then
+    Exit(False);
+
+  LFeatures := FindDatabaseGridDataSetFeatures(LDataSet);
+
+  if not Assigned(LFeatures) then
+    Exit(False);
+
+  FSourceDataSet := LFeatures.CreateExportDataSet(LDataSet);
+
+  if not Assigned(FSourceDataSet) then
+    Exit(False);
+
+  try
+    FSourceDataSet.Open;
+
+    SetLength(LFields, Length(FFields));
+
+    for var LIndex := 0 to High(FFields) do
+    if Assigned(FFields[LIndex]) then
+    begin
+      LField := FSourceDataSet.FindField(FFields[LIndex].FieldName);
+
+      if not Assigned(LField) then
+        Abort;
+
+      CopyFieldFormat(FFields[LIndex], LField);
+
+      LFields[LIndex] := LField;
+    end;
+
+    FFields := LFields;
+
+    Result := True;
+  except
+    on E: Exception do
+    begin
+      FreeAndNil(FSourceDataSet);
+
+      if not (E is EDatabaseError) and not (E is EAbort) then
+        raise;
+
+      Result := False;
+    end;
+  end;
+end;
+
+procedure TDatabaseGridExport.EnumerateSourceRows(const ARowProc: TProc);
+begin
+  if not Assigned(FSourceDataSet) then
+  begin
+    EnumerateRows(ARowProc);
+
+    Exit;
+  end;
+
+  while not FSourceDataSet.Eof do
+  begin
+    ARowProc;
+
+    FSourceDataSet.Next;
+  end;
+end;
+
 procedure TDatabaseGridExport.EnumerateRows(const ARowProc: TProc);
 var
   LBookmark: TBookmark;
@@ -496,8 +644,16 @@ begin
   GetDataSet;
 
   FColumns := GetColumns;
+
+  SetLength(FFields, Length(FColumns));
+
+  for var LIndex := 0 to High(FColumns) do
+    FFields[LIndex] := FColumns[LIndex].Field;
+
   FStream := AStream;
   try
+    TryOpenSourceDataSet;
+
     case AFormat of
       efText:
         WriteDelimited(False);
@@ -509,13 +665,17 @@ begin
         WriteJson;
       efXlsx:
         WriteXlsx;
+      efRtf:
+        WriteRtf;
     end;
 
     Flush;
   finally
+    FreeAndNil(FSourceDataSet);
     FBuilder.Clear;
     FStream := nil;
     FColumns := nil;
+    FFields := nil;
   end;
 end;
 
@@ -534,7 +694,7 @@ begin
   if eoTitles in FOptions then
     WriteDelimitedLine(GetTitleTexts, ACsv);
 
-  EnumerateRows(
+  EnumerateSourceRows(
     procedure
     begin
       WriteDelimitedLine(GetCellTexts, ACsv);
@@ -582,7 +742,7 @@ begin
 
   Write('<tbody>' + sLineBreak);
 
-  EnumerateRows(
+  EnumerateSourceRows(
     procedure
     begin
       WriteHtmlRow('td', GetCellTexts, LAlignments);
@@ -623,9 +783,9 @@ var
 begin
   LFieldList := TList<TField>.Create;
   try
-    for var LColumn in FColumns do
-    if Assigned(LColumn.Field) and not LFieldList.Contains(LColumn.Field) then
-      LFieldList.Add(LColumn.Field);
+    for var LField in FFields do
+    if Assigned(LField) and not LFieldList.Contains(LField) then
+      LFieldList.Add(LField);
 
     LFields := LFieldList.ToArray;
   finally
@@ -636,7 +796,7 @@ begin
 
   Write('[');
 
-  EnumerateRows(
+  EnumerateSourceRows(
     procedure
     begin
       Write(if LFirstRow then sLineBreak + '  {' else ',' + sLineBreak + '  {');
@@ -655,6 +815,80 @@ begin
     end);
 
   Write(if LFirstRow then ']' + sLineBreak else sLineBreak + ']' + sLineBreak);
+end;
+
+procedure TDatabaseGridExport.WriteRtf;
+var
+  LAlignments: TArray<TAlignment>;
+begin
+  SetLength(LAlignments, Length(FColumns));
+
+  Write(RTF_HEADER + sLineBreak);
+
+  if eoTitles in FOptions then
+  begin
+    for var LIndex := 0 to High(FColumns) do
+      LAlignments[LIndex] := FColumns[LIndex].Title.Alignment;
+
+    WriteRtfRow(GetTitleTexts, LAlignments, True, True);
+  end;
+
+  for var LIndex := 0 to High(FColumns) do
+    LAlignments[LIndex] := FColumns[LIndex].Alignment;
+
+  EnumerateSourceRows(
+    procedure
+    begin
+      WriteRtfRow(GetCellTexts, LAlignments, False, False);
+    end);
+
+  if HasFooter then
+  begin
+    for var LIndex := 0 to High(FColumns) do
+      LAlignments[LIndex] := FColumns[LIndex].Footer.Alignment;
+
+    WriteRtfRow(GetFooterTexts, LAlignments, True, False);
+  end;
+
+  Write('}' + sLineBreak);
+end;
+
+procedure TDatabaseGridExport.WriteRtfRow(const ATexts: TArray<string>; const AAlignments: TArray<TAlignment>;
+  const ABold, AHeader: Boolean);
+const
+  ALIGNMENTS: array [TAlignment] of string = ('\ql', '\qr', '\qc');
+var
+  LRight: Integer;
+begin
+  Write('\trowd\trgaph60');
+
+  if AHeader then
+    Write('\trhdr');
+
+  LRight := 0;
+
+  for var LIndex := 0 to High(FColumns) do
+  begin
+    Inc(LRight, Max(FColumns[LIndex].Width * TWIPS_PER_INCH div FGrid.CurrentPPI, RTF_MIN_CELL_WIDTH));
+
+    Write(RTF_CELL_BORDERS + '\cellx' + IntToStr(LRight));
+  end;
+
+  Write(sLineBreak);
+
+  for var LIndex := 0 to High(ATexts) do
+  begin
+    Write('\pard\intbl' + ALIGNMENTS[AAlignments[LIndex]] + ' ');
+
+    if ABold then
+      Write('\b ' + GetRtfText(ATexts[LIndex]) + '\b0')
+    else
+      Write(GetRtfText(ATexts[LIndex]));
+
+    Write('\cell' + sLineBreak);
+  end;
+
+  Write('\row' + sLineBreak);
 end;
 
 procedure TDatabaseGridExport.WriteXlsx;
@@ -806,7 +1040,7 @@ begin
     Write('</row>');
   end;
 
-  EnumerateRows(
+  EnumerateSourceRows(
     procedure
     begin
       Inc(LRow);
@@ -814,7 +1048,7 @@ begin
       Write('<row r="' + IntToStr(LRow) + '">');
 
       for var LIndex := 0 to High(FColumns) do
-        WriteXlsxCell(LRow, LIndex, FColumns[LIndex].Field);
+        WriteXlsxCell(LRow, LIndex, FFields[LIndex]);
 
       Write('</row>');
     end);

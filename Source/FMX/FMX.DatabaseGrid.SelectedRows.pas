@@ -6,17 +6,20 @@ uses
   System.Classes, System.Generics.Collections, Data.DB;
 
 type
+  TDatabaseGridRowAllowedEvent = function: Boolean of object;
+
   TDatabaseGridSelectedRows = class(TObject)
   strict private
     FChanged: Boolean;
     FDataLink: TDataLink;
     FItems: TList<TBookmark>;
     FOnChange: TNotifyEvent;
+    FOnSelectionAllowed: TDatabaseGridRowAllowedEvent;
     FUpdateCount: Integer;
     function GetCount: Integer;
     function GetCurrentRowSelected: Boolean;
     function GetItem(const AIndex: Integer): TBookmark;
-    function GetDataSetBookmarks: TArray<TBookmark>;
+    function GetSelectableBookmarks(const AUnselectedOnly: Boolean): TArray<TBookmark>;
     function TryFind(const ABookmark: TBookmark; out AIndex: Integer): Boolean;
     procedure DoChange;
     procedure SetCurrentRowSelected(const AValue: Boolean);
@@ -35,6 +38,7 @@ type
     property CurrentRowSelected: Boolean read GetCurrentRowSelected write SetCurrentRowSelected;
     property Items[const AIndex: Integer]: TBookmark read GetItem; default;
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
+    property OnSelectionAllowed: TDatabaseGridRowAllowedEvent read FOnSelectionAllowed write FOnSelectionAllowed;
   end;
 
 implementation
@@ -69,7 +73,7 @@ begin
   Result := FItems[AIndex];
 end;
 
-function TDatabaseGridSelectedRows.GetDataSetBookmarks: TArray<TBookmark>;
+function TDatabaseGridSelectedRows.GetSelectableBookmarks(const AUnselectedOnly: Boolean): TArray<TBookmark>;
 var
   LBookmark: TBookmark;
   LBookmarks: TList<TBookmark>;
@@ -88,7 +92,9 @@ begin
 
         while not LDataSet.Eof do
         begin
-          LBookmarks.Add(LDataSet.Bookmark);
+          if (not AUnselectedOnly or not IsSelected(LDataSet.Bookmark)) and
+            (not Assigned(FOnSelectionAllowed) or FOnSelectionAllowed) then
+            LBookmarks.Add(LDataSet.Bookmark);
 
           LDataSet.Next;
         end;
@@ -183,24 +189,14 @@ end;
 procedure TDatabaseGridSelectedRows.Invert;
 var
   LBookmarks: TArray<TBookmark>;
-  LInverted: TList<TBookmark>;
 begin
   if not FDataLink.Active then
     Exit;
 
-  LBookmarks := GetDataSetBookmarks;
+  LBookmarks := GetSelectableBookmarks(True);
 
-  LInverted := TList<TBookmark>.Create;
-  try
-    for var LBookmark in LBookmarks do
-    if not IsSelected(LBookmark) then
-      LInverted.Add(LBookmark);
-
-    FItems.Clear;
-    FItems.AddRange(LInverted);
-  finally
-    LInverted.Free;
-  end;
+  FItems.Clear;
+  FItems.AddRange(LBookmarks);
 
   DoChange;
 end;
@@ -266,7 +262,7 @@ begin
   if not FDataLink.Active then
     Exit;
 
-  LBookmarks := GetDataSetBookmarks;
+  LBookmarks := GetSelectableBookmarks(False);
 
   if Length(LBookmarks) = FItems.Count then
     Exit;

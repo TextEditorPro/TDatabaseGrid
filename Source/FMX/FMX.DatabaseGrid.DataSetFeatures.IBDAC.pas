@@ -8,14 +8,13 @@ uses
 type
   TDatabaseGridIBDACDataSetFeatures = class(TDatabaseGridDACDataSetFeatures)
   strict private
-    function TryGetColumnReference(const ADataSet: TCustomDADataSet; const AField: TField; out AReference: string): Boolean;
     function TryGetValuesCondition(const AField: TField; const AReference: string; const AValues: TArray<string>;
       out ACondition: string): Boolean;
   protected
     function TryGetColumnFilterCondition(const ADataSet: TCustomDADataSet; const AFilter: TDatabaseGridFieldFilter;
       out ACondition: string): Boolean; override;
-    function TryGetSearchCondition(const ADataSet: TCustomDADataSet; const AWords: TArray<string>; const AFields: TArray<TField>;
-      out ACondition: string): Boolean; override;
+    function TryGetSearchCondition(const ADataSet: TCustomDADataSet; const AWords: TArray<string>;
+      const ASearch: TDatabaseGridSearchFilter; out ACondition: string): Boolean; override;
   end;
 
 implementation
@@ -28,6 +27,7 @@ type
 
 const
   IN_LIST_MAX_COUNT = 1000;
+  NUMBER_TEXT_PATTERN = '[\+\-]?[0-9]+([.,][0-9]*)?';
 
 function GetDateTimeDisplayFormat(const AField: TField): string;
 begin
@@ -97,11 +97,6 @@ end;
 function HasPlainDisplayText(const AField: TField; const AKind: TDatabaseGridSQLValueKind): Boolean;
 begin
   Result := (AKind = vkString) or (AKind = vkInteger) and GetNumberDisplayFormat(AField).IsEmpty;
-end;
-
-function QuoteName(const AName: string): string;
-begin
-  Result := '"' + AName.Replace('"', '""') + '"';
 end;
 
 function GetTextExpression(const AField: TField; const AKind: TDatabaseGridSQLValueKind; const AReference: string): string;
@@ -306,19 +301,6 @@ end;
 
 { TDatabaseGridIBDACDataSetFeatures }
 
-function TDatabaseGridIBDACDataSetFeatures.TryGetColumnReference(const ADataSet: TCustomDADataSet; const AField: TField;
-  out AReference: string): Boolean;
-var
-  LColumnName, LTableName: string;
-begin
-  Result := TryGetFieldColumn(ADataSet, AField, LTableName, LColumnName);
-
-  if Result then
-    AReference := QuoteName(LTableName) + '.' + QuoteName(LColumnName)
-  else
-    AReference := '';
-end;
-
 function TDatabaseGridIBDACDataSetFeatures.TryGetValuesCondition(const AField: TField; const AReference: string;
   const AValues: TArray<string>; out ACondition: string): Boolean;
 var
@@ -466,16 +448,18 @@ begin
 end;
 
 function TDatabaseGridIBDACDataSetFeatures.TryGetSearchCondition(const ADataSet: TCustomDADataSet; const AWords: TArray<string>;
-  const AFields: TArray<TField>; out ACondition: string): Boolean;
+  const ASearch: TDatabaseGridSearchFilter; out ACondition: string): Boolean;
 var
   LDate: TDateTime;
   LFields: TArray<TField>;
   LKind: TDatabaseGridSQLValueKind;
   LKinds: TArray<TDatabaseGridSQLValueKind>;
+  LLiteral: string;
   LNumber: Extended;
   LNumberWord: string;
   LReference: string;
   LReferences: TArray<string>;
+  LText: string;
   LWordConditions: TArray<string>;
   LYear: Integer;
 begin
@@ -484,17 +468,17 @@ begin
   LKinds := nil;
   LReferences := nil;
 
-  for var LIndex := 0 to High(AFields) do
+  for var LIndex := 0 to High(ASearch.Fields) do
   begin
-    if AFields[LIndex].IsBlob or (AFields[LIndex].DataType = ftBoolean) then
+    if ASearch.Fields[LIndex].IsBlob or (ASearch.Fields[LIndex].DataType = ftBoolean) then
       Continue;
 
-    LKind := GetSQLValueKind(AFields[LIndex]);
+    LKind := GetSQLValueKind(ASearch.Fields[LIndex]);
 
-    if (LKind = vkNone) or not TryGetColumnReference(ADataSet, AFields[LIndex], LReference) then
+    if (LKind = vkNone) or not TryGetColumnReference(ADataSet, ASearch.Fields[LIndex], LReference) then
       Exit(False);
 
-    LFields := LFields + [AFields[LIndex]];
+    LFields := LFields + [ASearch.Fields[LIndex]];
     LKinds := LKinds + [LKind];
     LReferences := LReferences + [LReference];
   end;
@@ -515,11 +499,19 @@ begin
 
       case LKinds[LIndex] of
         vkString:
-          LWordConditions := LWordConditions + [GetTextExpression(LFields[LIndex], vkString, LReference) + ' CONTAINING ' +
-            QuotedStr(LWord)];
+          begin
+            LText := GetTextExpression(LFields[LIndex], vkString, LReference);
+
+            if ASearch.NumbersFromStart and not LNumberWord.IsEmpty then
+              LWordConditions := LWordConditions + [LText + ' STARTING WITH ' + QuotedStr(LWord) + ' OR ' + LText + ' CONTAINING ' +
+                QuotedStr(LWord) + ' AND ' + LText + ' NOT SIMILAR TO ' + QuotedStr(NUMBER_TEXT_PATTERN) + ' ESCAPE ''\''']
+            else
+              LWordConditions := LWordConditions + [LText + ' CONTAINING ' + QuotedStr(LWord)];
+          end;
         vkInteger, vkNumber:
           if not LNumberWord.IsEmpty then
-            LWordConditions := LWordConditions + ['CAST(' + LReference + ' AS VARCHAR(40)) CONTAINING ' + QuotedStr(LNumberWord)];
+            LWordConditions := LWordConditions + ['CAST(' + LReference + ' AS VARCHAR(40)) ' +
+              (if ASearch.NumbersFromStart then 'STARTING WITH ' else 'CONTAINING ') + QuotedStr(LNumberWord)];
         vkDate, vkDateTime:
           if TryStrToDate(LWord, LDate) then
             LWordConditions := LWordConditions + ['CAST(' + LReference + ' AS DATE) = ' + GetDateTimeLiteral(vkDate, LDate)]
@@ -536,6 +528,17 @@ begin
       ACondition := ACondition + ' AND ';
 
     ACondition := ACondition + '(' + string.Join(' OR ', LWordConditions) + ')';
+  end;
+
+  if Assigned(ASearch.AlwaysVisibleField) then
+  begin
+    LKind := GetSQLValueKind(ASearch.AlwaysVisibleField);
+
+    if (LKind = vkNone) or not TryGetColumnReference(ADataSet, ASearch.AlwaysVisibleField, LReference) or
+      not TryGetLiteral(LKind, ASearch.AlwaysVisibleValue, LLiteral) then
+      Exit(False);
+
+    ACondition := GetTextExpression(ASearch.AlwaysVisibleField, vkString, LReference) + ' = ' + LLiteral + ' OR ' + ACondition;
   end;
 
   Result := True;

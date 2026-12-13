@@ -23,6 +23,14 @@ type
     ValueType: TDatabaseGridFooterValueType;
   end;
 
+  TDatabaseGridSearchFilter = record
+    AlwaysVisibleField: TField;
+    AlwaysVisibleValue: string;
+    Fields: TArray<TField>;
+    NumbersFromStart: Boolean;
+    Text: string;
+  end;
+
   TDatabaseGridSortField = record
     Descending: Boolean;
     FieldName: string;
@@ -31,8 +39,9 @@ type
   TDatabaseGridDataSetFeatures = class(TObject)
   public
     constructor Create; virtual;
-    function ApplyFilters(const ADataSet: TDataSet; const ASearchText: string; const ASearchFields: TArray<TField>;
+    function ApplyFilters(const ADataSet: TDataSet; const ASearch: TDatabaseGridSearchFilter;
       const AColumnFilters: TArray<TDatabaseGridFieldFilter>; const ACanReopen: Boolean; out AAppliedParts: TDatabaseGridFilterParts): Boolean; virtual;
+    function CreateExportDataSet(const ADataSet: TDataSet): TDataSet; virtual;
     function ApplySorting(const ADataSet: TDataSet; const ASortFields: TArray<TDatabaseGridSortField>; const ACanReopen: Boolean): Boolean; virtual;
     function GetColumnValues(const ADataSet: TDataSet; const AField: TField; const AValues: TStrings; const ALimit: Integer): Boolean; virtual;
     function GetFooterValues(const ADataSet: TDataSet; var AValues: TArray<TDatabaseGridFooterValue>): Boolean; virtual;
@@ -91,12 +100,17 @@ begin
   inherited Create;
 end;
 
-function TDatabaseGridDataSetFeatures.ApplyFilters(const ADataSet: TDataSet; const ASearchText: string; const ASearchFields: TArray<TField>;
+function TDatabaseGridDataSetFeatures.ApplyFilters(const ADataSet: TDataSet; const ASearch: TDatabaseGridSearchFilter;
   const AColumnFilters: TArray<TDatabaseGridFieldFilter>; const ACanReopen: Boolean; out AAppliedParts: TDatabaseGridFilterParts): Boolean;
 begin
   AAppliedParts := [];
 
   Result := True;
+end;
+
+function TDatabaseGridDataSetFeatures.CreateExportDataSet(const ADataSet: TDataSet): TDataSet;
+begin
+  Result := nil;
 end;
 
 function TDatabaseGridDataSetFeatures.ApplySorting(const ADataSet: TDataSet; const ASortFields: TArray<TDatabaseGridSortField>; const ACanReopen: Boolean): Boolean;

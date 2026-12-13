@@ -8,30 +8,45 @@ uses
 type
   TDatabaseGridColumnListDialog = class(TForm)
   strict private
+    FBookmarks: TArray<TBookmark>;
+    FCheckList: Boolean;
     FColumns: TArray<TDatabaseGridColumn>;
     FDataSet: TDatabaseGridListDataSet;
     FDataSource: TDataSource;
     FGrid: TDatabaseGrid;
+    FRequireChecked: Boolean;
     function GetValueText(const AColumn: TDatabaseGridColumn): string;
     procedure Accept;
+    procedure AddButtons(const AFont: TFont);
+    procedure CancelButtonClick(ASender: TObject);
     procedure GridDblClick(ASender: TObject);
+    procedure OKButtonClick(ASender: TObject);
+    procedure SetChecked(const AChecked: TArray<Boolean>);
   public
-    constructor CreateDialog(const AGrid: TCustomDatabaseGrid; const AFont: TFont);
+    constructor CreateDialog(const AGrid: TCustomDatabaseGrid; const AFont: TFont; const ACaption: string;
+      const AColumns: TArray<TDatabaseGridColumn>; const ACheckList: Boolean);
     destructor Destroy; override;
     class function Execute(const AGrid: TCustomDatabaseGrid; const AFont: TFont; var AColumn: TDatabaseGridColumn): Boolean;
+    class function ExecuteCheckList(const AGrid: TCustomDatabaseGrid; const AFont: TFont; const ACaption: string;
+      const AColumns: TArray<TDatabaseGridColumn>; const ARequireChecked: Boolean; var AChecked: TArray<Boolean>): Boolean;
     procedure KeyDown(var AKey: Word; var AKeyChar: WideChar; AShift: TShiftState); override;
   end;
 
 implementation
 
 uses
-  System.Math, System.SysUtils, System.Types, System.UITypes, FMX.Controls, FMX.DatabaseGrid.Consts, FMX.DatabaseGrid.FieldValues,
-  FMX.DatabaseGrid.Language, FMX.DatabaseGrid.PopupForm, FMX.DatabaseGrid.Types, FMX.Types;
+  System.Math, System.SysUtils, System.Types, System.UITypes, FMX.Controls, FMX.DatabaseGrid.ColumnFilter.Popup,
+  FMX.DatabaseGrid.Consts, FMX.DatabaseGrid.FieldValues, FMX.DatabaseGrid.Language, FMX.DatabaseGrid.PopupForm, FMX.DatabaseGrid.Types,
+  FMX.Layouts, FMX.Types;
 
 const
+  BUTTON_HEIGHT = 25;
+  BUTTON_MARGIN = 8;
+  BUTTON_WIDTH = 75;
   VALUE_FIELD_SIZE = 1024;
 
-constructor TDatabaseGridColumnListDialog.CreateDialog(const AGrid: TCustomDatabaseGrid; const AFont: TFont);
+constructor TDatabaseGridColumnListDialog.CreateDialog(const AGrid: TCustomDatabaseGrid; const AFont: TFont; const ACaption: string;
+  const AColumns: TArray<TDatabaseGridColumn>; const ACheckList: Boolean);
 var
   LBitmap: FMX.Graphics.TBitmap;
   LColumn: TDatabaseGridColumn;
@@ -42,11 +57,13 @@ var
 begin
   inherited CreateNew(nil);
 
+  FCheckList := ACheckList;
+
   AssignDatabaseGridStyleBook(Self, AGrid);
 
   BorderIcons := [TBorderIcon.biSystemMenu];
   BorderStyle := TFmxFormBorderStyle.SizeToolWin;
-  Caption := SDatabaseGridJumpToColumnCaption;
+  Caption := ACaption;
   Position := TFormPosition.Designed;
 
   ClientWidth := 480;
@@ -66,13 +83,9 @@ begin
     try
       LBitmap.Canvas.Font.Assign(AFont);
 
-      for var LIndex := 0 to AGrid.Columns.Count - 1 do
+      for var LIndex := 0 to High(AColumns) do
       begin
-        LColumn := AGrid.Columns[LIndex];
-
-        if not LColumn.Visible then
-          Continue;
-
+        LColumn := AColumns[LIndex];
         LText := LColumn.Title.DisplayCaption;
         LDetails := '';
 
@@ -110,9 +123,25 @@ begin
   FGrid.Align := TAlignLayout.Client;
   FGrid.Font.Assign(AFont);
   FGrid.Colors.Assign(AGrid.Colors);
-  FGrid.Indicator.Visible := False;
   FGrid.Indicator.TitleMenu.Commands.SetVisible([Low(TDatabaseGridTitleMenuCommand)..High(TDatabaseGridTitleMenuCommand)], False);
   FGrid.Options := [dgoAlwaysShowSelection, dgoAutoFitColumns, dgoColumnResize, dgoShowHints];
+
+  if FCheckList then
+  begin
+    FGrid.Indicator.Options := [ioShowCheckBox];
+    FGrid.Indicator.TitleMenu.Commands.SetVisible([tmcSelectAll, tmcInvertSelection, tmcUnselectAll], True);
+    FGrid.Options := FGrid.Options + [dgoMultiSelect];
+
+    FGrid.Colors.SelectionBackground := FGrid.Colors.DataBackground;
+    FGrid.Colors.SelectionBackgroundUnfocused := FGrid.Colors.DataBackground;
+    FGrid.Colors.SelectionForeground := FGrid.Colors.DataForeground;
+    FGrid.Colors.SelectionForegroundUnfocused := FGrid.Colors.DataForeground;
+
+    AddButtons(AFont);
+  end
+  else
+    FGrid.Indicator.Visible := False;
+
   FGrid.SearchPanel.Options := [spoFilterOnTyping, spoHighlightMatches];
   FGrid.SearchPanel.Visible := True;
   FGrid.OnDblClick := GridDblClick;
@@ -149,9 +178,16 @@ end;
 class function TDatabaseGridColumnListDialog.Execute(const AGrid: TCustomDatabaseGrid; const AFont: TFont;
   var AColumn: TDatabaseGridColumn): Boolean;
 var
+  LColumns: TArray<TDatabaseGridColumn>;
   LDialog: TDatabaseGridColumnListDialog;
 begin
-  LDialog := TDatabaseGridColumnListDialog.CreateDialog(AGrid, AFont);
+  LColumns := nil;
+
+  for var LIndex := 0 to AGrid.Columns.Count - 1 do
+  if AGrid.Columns[LIndex].Visible then
+    LColumns := LColumns + [AGrid.Columns[LIndex]];
+
+  LDialog := TDatabaseGridColumnListDialog.CreateDialog(AGrid, AFont, SDatabaseGridJumpToColumnCaption, LColumns, False);
   try
     for var LIndex := 0 to High(LDialog.FColumns) do
     if LDialog.FColumns[LIndex] = AColumn then
@@ -161,6 +197,27 @@ begin
 
     if Result then
       AColumn := LDialog.FColumns[LDialog.FDataSet.RowIndex];
+  finally
+    LDialog.Free;
+  end;
+end;
+
+class function TDatabaseGridColumnListDialog.ExecuteCheckList(const AGrid: TCustomDatabaseGrid; const AFont: TFont;
+  const ACaption: string; const AColumns: TArray<TDatabaseGridColumn>; const ARequireChecked: Boolean;
+  var AChecked: TArray<Boolean>): Boolean;
+var
+  LDialog: TDatabaseGridColumnListDialog;
+begin
+  LDialog := TDatabaseGridColumnListDialog.CreateDialog(AGrid, AFont, ACaption, AColumns, True);
+  try
+    LDialog.FRequireChecked := ARequireChecked;
+    LDialog.SetChecked(AChecked);
+
+    Result := LDialog.ShowModal = mrOk;
+
+    if Result then
+    for var LIndex := 0 to High(AChecked) do
+      AChecked[LIndex] := LDialog.FGrid.SelectedRows.IsSelected(LDialog.FBookmarks[LIndex]);
   finally
     LDialog.Free;
   end;
@@ -183,8 +240,51 @@ end;
 
 procedure TDatabaseGridColumnListDialog.Accept;
 begin
+  if FCheckList then
+  begin
+    if not FRequireChecked or (FGrid.SelectedRows.Count > 0) then
+      ModalResult := mrOk;
+  end
+  else
   if FDataSet.RowIndex >= 0 then
     ModalResult := mrOk;
+end;
+
+procedure TDatabaseGridColumnListDialog.AddButtons(const AFont: TFont);
+
+  procedure AddButton(const AParent: TLayout; const AText: string; const AOnClick: TNotifyEvent);
+  var
+    LButton: TDatabaseGridPopupButton;
+  begin
+    LButton := TDatabaseGridPopupButton.Create(Self);
+    LButton.Parent := AParent;
+    LButton.Stored := False;
+    LButton.Align := TAlignLayout.Right;
+    LButton.Margins.Left := BUTTON_MARGIN;
+    LButton.Width := BUTTON_WIDTH;
+    LButton.StyledSettings := LButton.StyledSettings - [TStyledSetting.Family, TStyledSetting.Size, TStyledSetting.Style];
+    LButton.TextSettings.Font.Assign(AFont);
+    LButton.Text := AText;
+    LButton.OnClick := AOnClick;
+  end;
+
+var
+  LLayout: TLayout;
+begin
+  LLayout := TLayout.Create(Self);
+  LLayout.Parent := Self;
+  LLayout.Stored := False;
+  LLayout.Align := TAlignLayout.Bottom;
+  LLayout.Height := BUTTON_HEIGHT + 2 * BUTTON_MARGIN;
+  LLayout.Padding.Rect := TRectF.Create(BUTTON_MARGIN, BUTTON_MARGIN, BUTTON_MARGIN, BUTTON_MARGIN);
+
+  AddButton(LLayout, SDatabaseGridCancel, CancelButtonClick);
+  AddButton(LLayout, SDatabaseGridOK, OKButtonClick);
+end;
+
+procedure TDatabaseGridColumnListDialog.CancelButtonClick(ASender: TObject);
+begin
+  ModalResult := mrCancel;
 end;
 
 procedure TDatabaseGridColumnListDialog.GridDblClick(ASender: TObject);
@@ -193,7 +293,7 @@ var
 begin
   LPoint := FGrid.ScreenToLocal(Screen.MousePos);
 
-  if FGrid.GetAreaAt(Trunc(LPoint.X), Trunc(LPoint.Y)) = gaData then
+  if not FCheckList and (FGrid.GetAreaAt(Trunc(LPoint.X), Trunc(LPoint.Y)) = gaData) then
     Accept;
 end;
 
@@ -207,6 +307,9 @@ begin
         ModalResult := mrCancel;
       end;
     vkReturn:
+      if Focused is TDatabaseGridPopupButton then
+        Exit
+      else
       if FGrid.IsFocused then
       begin
         AKey := 0;
@@ -218,6 +321,32 @@ begin
   end;
 
   inherited KeyDown(AKey, AKeyChar, AShift);
+end;
+
+procedure TDatabaseGridColumnListDialog.OKButtonClick(ASender: TObject);
+begin
+  Accept;
+end;
+
+procedure TDatabaseGridColumnListDialog.SetChecked(const AChecked: TArray<Boolean>);
+begin
+  SetLength(FBookmarks, Length(FColumns));
+
+  FDataSet.DisableControls;
+  try
+    for var LIndex := 0 to High(FColumns) do
+    begin
+      FDataSet.RecNo := LIndex + 1;
+
+      FBookmarks[LIndex] := FDataSet.Bookmark;
+
+      FGrid.SelectedRows.Select(FBookmarks[LIndex], AChecked[LIndex]);
+    end;
+
+    FDataSet.First;
+  finally
+    FDataSet.EnableControls;
+  end;
 end;
 
 end.

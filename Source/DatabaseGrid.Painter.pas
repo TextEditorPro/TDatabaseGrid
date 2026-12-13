@@ -26,6 +26,7 @@ type
   end;
 
   TDatabaseGridPaintState = record
+    BackgroundText: string;
     ClientRect: TRect;
     ColumnDropIndex: Integer;
     CurrentColumn: TDatabaseGridColumn;
@@ -96,6 +97,7 @@ type
     procedure FillRectangle(const ARect: TRect; const AColor: TColor);
     procedure GetCharacterEdges(const AText: string; out ALefts, ARights: TArray<Integer>);
     procedure PaintArrow(const ACenter: TPoint; const ADirection: TDatabaseGridArrowDirection; const AColor: TColor);
+    procedure PaintBackgroundText;
     procedure PaintCell(const ARect: TRect; const AText: string; const AAlignment: TAlignment; const ABackground, AForeground, AHorizontalLine, AVerticalLine: TColor;
       const ARightIndent: Integer = 0; const ALeftIndent: Integer = 0; const ALastColumn: Boolean = False);
     procedure PaintCellBackground(const ACell: TDatabaseGridPaintCell; const AHorizontalLine, AVerticalLine: TColor);
@@ -146,6 +148,9 @@ uses
   System.Generics.Defaults, System.Math, System.SysUtils, DatabaseGrid.Consts, DatabaseGrid.Glyphs;
 
 const
+  BACKGROUND_TEXT_ANGLE = 300;
+  BACKGROUND_TEXT_SHADE = 30;
+  BACKGROUND_TEXT_FONT_SCALE = 3;
   SSA_FALLBACK = $00000020;
   SSA_GLYPHS = $00000080;
 
@@ -452,6 +457,7 @@ begin
     end;
 
     PaintRows(LClipRect);
+    PaintBackgroundText;
     PaintDropLine;
     PaintColumnDropLine;
 
@@ -482,6 +488,96 @@ begin
     adRight:
       FCanvas.Polygon([Point(ACenter.X - LHalfSize, ACenter.Y - LSize), Point(ACenter.X - LHalfSize, ACenter.Y + LSize),
         Point(ACenter.X + LHalfSize, ACenter.Y)]);
+  end;
+end;
+
+procedure TDatabaseGridPainter.PaintBackgroundText;
+var
+  LBackground: TColorRef;
+  LBrush, LOldBrush: HBRUSH;
+  LDC: HDC;
+  LFont: TLogFont;
+  LLeft, LTop: Integer;
+  LNewFont, LOldFont: HFONT;
+  LRect: TRect;
+  LRise: Integer;
+  LRow: Integer;
+  LSavedDC: Integer;
+  LSize: TSize;
+  LStepX, LStepY: Integer;
+begin
+  LRect := FLayout.DataRect;
+
+  if FState.BackgroundText.IsEmpty or LRect.IsEmpty then
+    Exit;
+
+  LDC := FCanvas.Handle;
+  LSavedDC := SaveDC(LDC);
+  try
+    IntersectClipRect(LDC, LRect.Left, LRect.Top, LRect.Right, LRect.Bottom);
+
+    GetObject(FCanvas.Font.Handle, SizeOf(LFont), @LFont);
+
+    LFont.lfHeight := LFont.lfHeight * BACKGROUND_TEXT_FONT_SCALE;
+    LFont.lfEscapement := BACKGROUND_TEXT_ANGLE;
+    LFont.lfOrientation := BACKGROUND_TEXT_ANGLE;
+    LFont.lfWeight := FW_BOLD;
+
+    LNewFont := CreateFontIndirect(LFont);
+    LOldFont := SelectObject(LDC, LNewFont);
+    try
+      SetBkMode(LDC, TRANSPARENT);
+
+      GetTextExtentPoint32(LDC, PChar(FState.BackgroundText), Length(FState.BackgroundText), LSize);
+
+      LRise := LSize.cx div 2;
+      LStepX := LSize.cx + 4 * LSize.cy;
+      LStepY := LRise + 2 * LSize.cy;
+      LRow := 0;
+      LTop := LRect.Top + LRise;
+
+      BeginPath(LDC);
+
+      while LTop - LRise < LRect.Bottom do
+      begin
+        LLeft := LRect.Left + LSize.cy - (LRow mod 2) * (LStepX div 2);
+
+        while LLeft < LRect.Right do
+        begin
+          TextOut(LDC, LLeft, LTop, PChar(FState.BackgroundText), Length(FState.BackgroundText));
+
+          Inc(LLeft, LStepX);
+        end;
+
+        Inc(LRow);
+        Inc(LTop, LStepY);
+      end;
+
+      EndPath(LDC);
+
+      LBackground := ColorToRGB(FColors.DataBackground);
+
+      if GetRValue(LBackground) * 299 + GetGValue(LBackground) * 587 + GetBValue(LBackground) * 114 >= 128000 then
+      begin
+        LBrush := CreateSolidBrush(RGB(255 - BACKGROUND_TEXT_SHADE, 255 - BACKGROUND_TEXT_SHADE, 255 - BACKGROUND_TEXT_SHADE));
+        SetROP2(LDC, R2_MASKPEN);
+      end
+      else
+      begin
+        LBrush := CreateSolidBrush(RGB(BACKGROUND_TEXT_SHADE, BACKGROUND_TEXT_SHADE, BACKGROUND_TEXT_SHADE));
+        SetROP2(LDC, R2_MERGEPEN);
+      end;
+
+      LOldBrush := SelectObject(LDC, LBrush);
+      FillPath(LDC);
+      SelectObject(LDC, LOldBrush);
+      DeleteObject(LBrush);
+    finally
+      SelectObject(LDC, LOldFont);
+      DeleteObject(LNewFont);
+    end;
+  finally
+    RestoreDC(LDC, LSavedDC);
   end;
 end;
 
@@ -669,7 +765,8 @@ begin
   LTop := LCell.Rect.Top + (LCell.Rect.Height - 1 - FLayout.TextHeight) div 2;
   LClipRect := Rect(Max(LClipLeft, FLayout.DataLeft), LCell.Rect.Top, LClipRight, LCell.Rect.Bottom - 1);
 
-  if ADataRow and (Length(FState.SearchWords) > 0) and FindSearchMatches(LCell.Params.Text, LMatches) then
+  if ADataRow and (Length(FState.SearchWords) > 0) and (coSearch in LCell.Column.Options) and
+    FindSearchMatches(LCell.Params.Text, LMatches) then
     PaintHighlightedText(LClipRect, LLeft, LTop, LCell.Params.Text, LMatches, LCell.Params.FontColor)
   else
   begin
@@ -1722,10 +1819,13 @@ begin
     if (APlainRow or AShowCurrentCell) and Assigned(FState.IsReadOnlyColumn) and FState.IsReadOnlyColumn(LColumn) then
     begin
       if APlainRow then
-        FCells[LIndex].Params.Background := FColors.ReadOnlyBackground;
+        FCells[LIndex].Params.Background := if LColumn.Color <> TColors.SysNone then LColumn.Color else FColors.ReadOnlyBackground;
 
       FCells[LIndex].Params.FontColor := FColors.ReadOnlyForeground;
-    end;
+    end
+    else
+    if APlainRow and (LColumn.Color <> TColors.SysNone) then
+      FCells[LIndex].Params.Background := LColumn.Color;
 
     FCells[LIndex].State := LCellState;
 

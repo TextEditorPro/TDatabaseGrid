@@ -6,6 +6,12 @@ uses
   System.Classes, System.Generics.Collections, Data.DB, DBAccess, DatabaseGrid.DataSetFeatures;
 
 type
+  TDatabaseGridSelectItem = record
+    Expression: string;
+    Qualifier: string;
+    Star: Boolean;
+  end;
+
   TDatabaseGridServerCondition = record
     Condition: string;
     FieldName: string;
@@ -13,6 +19,8 @@ type
 
   TDatabaseGridDACDataSetFeatures = class(TDatabaseGridDataSetFeatures)
   strict private type
+    TDatabaseGridReferenceKind = (rkTableColumn, rkSelectItem, rkOutputColumn);
+
     TDatabaseGridServerQuery = record
       ColumnConditions: TArray<TDatabaseGridServerCondition>;
       ModifiedSQL: string;
@@ -22,7 +30,10 @@ type
     end;
   strict private
     FDataSetNotifier: TComponent;
+    FReferenceKind: TDatabaseGridReferenceKind;
+    FSelectItems: TArray<TDatabaseGridSelectItem>;
     FServerQueries: TDictionary<TDataSet, TDatabaseGridServerQuery>;
+    function AddCondition(const ADataSet: TCustomDADataSet; const ASQL, ACondition: string): string;
     function CanFilterOnServer(const ADataSet: TCustomDADataSet; const AQuery: TDatabaseGridServerQuery; const AStored: Boolean): Boolean;
     function CanUseServer(const ADataSet: TCustomDADataSet; const AStored: Boolean): Boolean;
     function CreateHelperQuery(const ADataSet: TCustomDADataSet; const ASQL: string): TCustomDADataSet;
@@ -34,22 +45,27 @@ type
     function TryGetColumnConditions(const ADataSet: TCustomDADataSet; const AFilters: TArray<TDatabaseGridFieldFilter>;
       out AConditions: TArray<TDatabaseGridServerCondition>): Boolean;
     function TryGetOrderBy(const ADataSet: TDataSet; const ASortFields: TArray<TDatabaseGridSortField>; out AOrderBy: string): Boolean;
+    function TryGetSelectItemReference(const ADataSet: TCustomDADataSet; const AField: TField; out AReference: string): Boolean;
     function TryGetServerQuery(const ADataSet: TCustomDADataSet; out AQuery: TDatabaseGridServerQuery): Boolean;
     procedure DataSetRemoved(const ADataSet: TComponent);
     procedure OpenQuery(const ADataSet: TCustomDADataSet; const AQuery: TDatabaseGridServerQuery; const AClearIndexFieldNames: Boolean);
+    procedure PrepareColumnReferences(const ADataSet: TCustomDADataSet; const AQuery: TDatabaseGridServerQuery);
     procedure SortLocally(const ADataSet: TDataSet; const ASortFields: TArray<TDatabaseGridSortField>);
   protected
+    function QuoteName(const AName: string): string; virtual;
     function TryGetColumnFilterCondition(const ADataSet: TCustomDADataSet; const AFilter: TDatabaseGridFieldFilter;
       out ACondition: string): Boolean; virtual;
+    function TryGetColumnReference(const ADataSet: TCustomDADataSet; const AField: TField; out AReference: string): Boolean;
     function TryGetFieldColumn(const ADataSet: TCustomDADataSet; const AField: TField; out ATableName, AColumnName: string): Boolean;
-    function TryGetSearchCondition(const ADataSet: TCustomDADataSet; const AWords: TArray<string>; const AFields: TArray<TField>;
-      out ACondition: string): Boolean; virtual;
+    function TryGetSearchCondition(const ADataSet: TCustomDADataSet; const AWords: TArray<string>;
+      const ASearch: TDatabaseGridSearchFilter; out ACondition: string): Boolean; virtual;
   public
     constructor Create; override;
     destructor Destroy; override;
-    function ApplyFilters(const ADataSet: TDataSet; const ASearchText: string; const ASearchFields: TArray<TField>;
+    function ApplyFilters(const ADataSet: TDataSet; const ASearch: TDatabaseGridSearchFilter;
       const AColumnFilters: TArray<TDatabaseGridFieldFilter>; const ACanReopen: Boolean;
       out AAppliedParts: TDatabaseGridFilterParts): Boolean; override;
+    function CreateExportDataSet(const ADataSet: TDataSet): TDataSet; override;
     function ApplySorting(const ADataSet: TDataSet; const ASortFields: TArray<TDatabaseGridSortField>;
       const ACanReopen: Boolean): Boolean; override;
     function GetColumnValues(const ADataSet: TDataSet; const AField: TField; const AValues: TStrings;
@@ -86,6 +102,18 @@ type
     SelectFound: Boolean;
     TailStart: Integer;
   end;
+
+  TDatabaseGridSQLToken = record
+    Code: Integer;
+    FirstChar: Integer;
+    LastChar: Integer;
+    Level: Integer;
+    Lexem: string;
+  end;
+
+const
+  OPERAND_KEYWORDS: array [0..13] of string = ('AT', 'BETWEEN', 'COLLATE', 'CONTAINING', 'ESCAPE', 'FOR', 'IN', 'LIKE', 'OVER', 'SIMILAR',
+    'STARTING', 'TO', 'WITH', 'ZONE');
 
 constructor TDatabaseGridDataSetNotifier.Create(const AOnRemoved: TDatabaseGridDataSetRemovedEvent);
 begin
@@ -212,6 +240,131 @@ begin
   Result := True;
 end;
 
+function TryGetSelectItem(const ASQL: string; const ATokens: TArray<TDatabaseGridSQLToken>;
+  out AItem: TDatabaseGridSelectItem): Boolean;
+var
+  LCount: Integer;
+  LLast: Integer;
+  LPrevious: TDatabaseGridSQLToken;
+begin
+  AItem := Default(TDatabaseGridSelectItem);
+  LCount := Length(ATokens);
+
+  if LCount = 0 then
+    Exit(False);
+
+  if (ATokens[LCount - 1].Code = lxAsterisk) and ((LCount = 1) or (LCount = 3) and (ATokens[1].Code = lxPoint)) then
+  begin
+    AItem.Star := True;
+
+    if LCount = 3 then
+      AItem.Qualifier := ATokens[0].Lexem;
+
+    Exit(True);
+  end;
+
+  LLast := LCount - 1;
+
+  if (LCount >= 3) and (ATokens[LCount - 2].Code = lxAS) and (ATokens[LCount - 2].Level = 0) then
+    LLast := LCount - 3
+  else
+  if (LCount >= 2) and (ATokens[LCount - 1].Code = lcIdent) and (ATokens[LCount - 1].Level = 0) then
+  begin
+    LPrevious := ATokens[LCount - 2];
+
+    if (LPrevious.Code = lcNumber) or (LPrevious.Code = lcString) or (LPrevious.Code = lxRightBracket) or (LPrevious.Code = lxEND) or
+      (LPrevious.Code = lcIdent) and not MatchText(LPrevious.Lexem, OPERAND_KEYWORDS) then
+      LLast := LCount - 2;
+  end;
+
+  for var LIndex := 0 to LLast do
+  if (ATokens[LIndex].Code = lxColon) or (ATokens[LIndex].Code = lxQuestion) then
+    Exit(True);
+
+  AItem.Expression := Copy(ASQL, ATokens[0].FirstChar, ATokens[LLast].LastChar - ATokens[0].FirstChar + 1);
+
+  if LLast > 2 then
+    AItem.Expression := '(' + AItem.Expression + ')';
+
+  Result := True;
+end;
+
+function TryGetSelectItems(const ASQL: string; const AParserClass: TSQLParserClass;
+  out AItems: TArray<TDatabaseGridSelectItem>): Boolean;
+var
+  LBracketLevel: Integer;
+  LCode: Integer;
+  LItem: TDatabaseGridSelectItem;
+  LLexem: string;
+  LParser: TSQLParser;
+  LPreviousEnd: Integer;
+  LSelectFound: Boolean;
+  LToken: TDatabaseGridSQLToken;
+  LTokens: TArray<TDatabaseGridSQLToken>;
+begin
+  AItems := nil;
+  LBracketLevel := 0;
+  LPreviousEnd := 0;
+  LSelectFound := False;
+  LTokens := nil;
+
+  LParser := AParserClass.Create(ASQL);
+  try
+    LParser.OmitBlank := False;
+    LParser.OmitComment := False;
+
+    LCode := LParser.GetNext(LLexem);
+
+    while LCode <> lcEnd do
+    begin
+      LToken.Code := LCode;
+      LToken.FirstChar := LPreviousEnd + 1;
+      LToken.LastChar := LParser.CurrPos;
+      LToken.Level := LBracketLevel;
+      LToken.Lexem := LLexem;
+
+      LPreviousEnd := LToken.LastChar;
+
+      if LCode = lxRightBracket then
+      begin
+        Dec(LBracketLevel);
+
+        LToken.Level := LBracketLevel;
+      end;
+
+      if (LCode <> lcBlank) and (LCode <> lcComment) then
+      begin
+        if not LSelectFound then
+          LSelectFound := (LBracketLevel = 0) and (LCode = lxSELECT)
+        else
+        if (LBracketLevel = 0) and ((LCode = lxFROM) or (LCode = lxComma)) then
+        begin
+          if not TryGetSelectItem(ASQL, LTokens, LItem) then
+            Exit(False);
+
+          AItems := AItems + [LItem];
+          LTokens := nil;
+
+          if LCode = lxFROM then
+            Exit(True);
+        end
+        else
+        if (Length(LTokens) > 0) or (LCode <> lxDISTINCT) and (LCode <> lxALL) then
+          LTokens := LTokens + [LToken];
+      end;
+
+      if LCode = lxLeftBracket then
+        Inc(LBracketLevel);
+
+      LCode := LParser.GetNext(LLexem);
+    end;
+  finally
+    LParser.Free;
+  end;
+
+  Result := False;
+end;
+
 function TryReplaceOrderBy(const ASQL, AOrderBy: string; const AParserClass: TSQLParserClass; out ASortedSQL: string): Boolean;
 var
   LInfo: TDatabaseGridSQLInfo;
@@ -258,6 +411,31 @@ begin
   inherited Destroy;
 end;
 
+function TDatabaseGridDACDataSetFeatures.AddCondition(const ADataSet: TCustomDADataSet; const ASQL, ACondition: string): string;
+var
+  LBodyEnd: Integer;
+  LInfo: TDatabaseGridSQLInfo;
+  LTail: string;
+begin
+  LInfo := AnalyzeSQL(ASQL, TCustomDADataSetAccess(ADataSet).GetParserClass);
+
+  if not LInfo.HasUnion then
+    Exit(TCustomDADataSetAccess(ADataSet).SQLAddWhere(ASQL, ACondition));
+
+  LBodyEnd := LInfo.OrderStart;
+
+  if LBodyEnd = 0 then
+    LBodyEnd := LInfo.TailStart;
+
+  LTail := Trim(Copy(ASQL, LBodyEnd, MaxInt));
+
+  Result := 'SELECT * FROM (' + sLineBreak + TrimRight(Copy(ASQL, 1, LBodyEnd - 1)) + sLineBreak + ')' + sLineBreak + 'WHERE ' +
+    ACondition;
+
+  if not LTail.IsEmpty then
+    Result := Result + sLineBreak + LTail;
+end;
+
 function TDatabaseGridDACDataSetFeatures.CanFilterOnServer(const ADataSet: TCustomDADataSet; const AQuery: TDatabaseGridServerQuery;
   const AStored: Boolean): Boolean;
 var
@@ -268,8 +446,7 @@ begin
 
   LInfo := AnalyzeSQL(AQuery.OriginalSQL, TCustomDADataSetAccess(ADataSet).GetParserClass);
 
-  Result := LInfo.SelectFound and not LInfo.HasCommonTableExpressions and not LInfo.HasDerivedTables and not LInfo.HasRowLimit and
-    not LInfo.HasUnion;
+  Result := LInfo.SelectFound and not LInfo.HasRowLimit;
 end;
 
 function TDatabaseGridDACDataSetFeatures.CanUseServer(const ADataSet: TCustomDADataSet; const AStored: Boolean): Boolean;
@@ -323,7 +500,12 @@ begin
   Result := LQuery.OriginalSQL;
 
   if not LCondition.IsEmpty then
-    Result := TCustomDADataSetAccess(ADataSet).SQLAddWhere(Result, LCondition);
+    Result := AddCondition(ADataSet, Result, LCondition);
+end;
+
+function TDatabaseGridDACDataSetFeatures.QuoteName(const AName: string): string;
+begin
+  Result := '"' + AName.Replace('"', '""') + '"';
 end;
 
 function TDatabaseGridDACDataSetFeatures.ReopenWithQuery(const ADataSet: TCustomDADataSet; const AQuery,
@@ -358,7 +540,7 @@ begin
   LCondition := GetCondition(AQuery, '');
 
   if not LCondition.IsEmpty then
-    LFilteredSQL := TCustomDADataSetAccess(ADataSet).SQLAddWhere(LFilteredSQL, LCondition);
+    LFilteredSQL := AddCondition(ADataSet, LFilteredSQL, LCondition);
 
   if AQuery.OrderBy.IsEmpty then
   begin
@@ -426,6 +608,72 @@ begin
   Result := True;
 end;
 
+function TDatabaseGridDACDataSetFeatures.TryGetSelectItemReference(const ADataSet: TCustomDADataSet; const AField: TField;
+  out AReference: string): Boolean;
+var
+  LColumnCount: Integer;
+  LFieldDesc: TFieldDesc;
+  LFields: TFieldDescs;
+  LItemIndex: Integer;
+  LStarCount: Integer;
+  LStarIndex: Integer;
+  LStarWidth: Integer;
+begin
+  AReference := '';
+  LFieldDesc := ADataSet.GetFieldDesc(AField);
+
+  if not Assigned(LFieldDesc) then
+    Exit(False);
+
+  LStarCount := 0;
+  LStarIndex := -1;
+
+  for var LIndex := 0 to High(FSelectItems) do
+  if FSelectItems[LIndex].Star then
+  begin
+    Inc(LStarCount);
+
+    LStarIndex := LIndex;
+  end;
+
+  if LStarCount > 1 then
+    Exit(False);
+
+  LItemIndex := LFieldDesc.FieldNo - 1;
+
+  if LStarCount = 1 then
+  begin
+    LColumnCount := 0;
+    LFields := TCustomDADataSetAccess(ADataSet).Data.Fields;
+
+    for var LIndex := 0 to LFields.Count - 1 do
+    if not LFields[LIndex].Hidden and not Assigned(LFields[LIndex].ParentField) then
+      Inc(LColumnCount);
+
+    LStarWidth := LColumnCount - High(FSelectItems);
+
+    if LItemIndex >= LStarIndex + LStarWidth then
+      Dec(LItemIndex, LStarWidth - 1)
+    else
+    if LItemIndex >= LStarIndex then
+    begin
+      AReference := QuoteName(LFieldDesc.Name);
+
+      if not FSelectItems[LStarIndex].Qualifier.IsEmpty then
+        AReference := FSelectItems[LStarIndex].Qualifier + '.' + AReference;
+
+      Exit(True);
+    end;
+  end;
+
+  if (LItemIndex < 0) or (LItemIndex > High(FSelectItems)) then
+    Exit(False);
+
+  AReference := FSelectItems[LItemIndex].Expression;
+
+  Result := not AReference.IsEmpty;
+end;
+
 function TDatabaseGridDACDataSetFeatures.TryGetServerQuery(const ADataSet: TCustomDADataSet; out AQuery: TDatabaseGridServerQuery): Boolean;
 begin
   if FServerQueries.TryGetValue(ADataSet, AQuery) then
@@ -473,6 +721,25 @@ begin
   end;
 
   ADataSet.Open;
+end;
+
+procedure TDatabaseGridDACDataSetFeatures.PrepareColumnReferences(const ADataSet: TCustomDADataSet;
+  const AQuery: TDatabaseGridServerQuery);
+var
+  LInfo: TDatabaseGridSQLInfo;
+  LParserClass: TSQLParserClass;
+begin
+  LParserClass := TCustomDADataSetAccess(ADataSet).GetParserClass;
+  LInfo := AnalyzeSQL(AQuery.OriginalSQL, LParserClass);
+
+  FReferenceKind := rkTableColumn;
+  FSelectItems := nil;
+
+  if LInfo.HasUnion then
+    FReferenceKind := rkOutputColumn
+  else
+  if (LInfo.HasCommonTableExpressions or LInfo.HasDerivedTables) and TryGetSelectItems(AQuery.OriginalSQL, LParserClass, FSelectItems) then
+    FReferenceKind := rkSelectItem;
 end;
 
 procedure TDatabaseGridDACDataSetFeatures.SortLocally(const ADataSet: TDataSet; const ASortFields: TArray<TDatabaseGridSortField>);
@@ -544,16 +811,49 @@ begin
   Result := True;
 end;
 
+function TDatabaseGridDACDataSetFeatures.TryGetColumnReference(const ADataSet: TCustomDADataSet; const AField: TField;
+  out AReference: string): Boolean;
+var
+  LColumnName, LTableName: string;
+  LFieldDesc: TFieldDesc;
+begin
+  AReference := '';
+
+  if (AField.FieldKind <> fkData) or Assigned(AField.ParentField) then
+    Exit(False);
+
+  case FReferenceKind of
+    rkSelectItem:
+      Exit(TryGetSelectItemReference(ADataSet, AField, AReference));
+    rkOutputColumn:
+      begin
+        LFieldDesc := ADataSet.GetFieldDesc(AField);
+
+        if not Assigned(LFieldDesc) or LFieldDesc.Name.IsEmpty then
+          Exit(False);
+
+        AReference := QuoteName(LFieldDesc.Name);
+
+        Exit(True);
+      end;
+  end;
+
+  Result := TryGetFieldColumn(ADataSet, AField, LTableName, LColumnName);
+
+  if Result then
+    AReference := QuoteName(LTableName) + '.' + QuoteName(LColumnName);
+end;
+
 function TDatabaseGridDACDataSetFeatures.TryGetSearchCondition(const ADataSet: TCustomDADataSet; const AWords: TArray<string>;
-  const AFields: TArray<TField>; out ACondition: string): Boolean;
+  const ASearch: TDatabaseGridSearchFilter; out ACondition: string): Boolean;
 begin
   ACondition := '';
 
   Result := False;
 end;
 
-function TDatabaseGridDACDataSetFeatures.ApplyFilters(const ADataSet: TDataSet; const ASearchText: string;
-  const ASearchFields: TArray<TField>; const AColumnFilters: TArray<TDatabaseGridFieldFilter>; const ACanReopen: Boolean;
+function TDatabaseGridDACDataSetFeatures.ApplyFilters(const ADataSet: TDataSet; const ASearch: TDatabaseGridSearchFilter;
+  const AColumnFilters: TArray<TDatabaseGridFieldFilter>; const ACanReopen: Boolean;
   out AAppliedParts: TDatabaseGridFilterParts): Boolean;
 var
   LDataSet: TCustomDADataSet;
@@ -580,9 +880,11 @@ begin
 
   if CanFilterOnServer(LDataSet, LQuery, LStored) then
   begin
-    LWords := ASearchText.Split([' '], TStringSplitOptions.ExcludeEmpty);
+    PrepareColumnReferences(LDataSet, LQuery);
 
-    if (Length(LWords) > 0) and TryGetSearchCondition(LDataSet, LWords, ASearchFields, LNewQuery.SearchCondition) then
+    LWords := ASearch.Text.Split([' '], TStringSplitOptions.ExcludeEmpty);
+
+    if (Length(LWords) > 0) and TryGetSearchCondition(LDataSet, LWords, ASearch, LNewQuery.SearchCondition) then
       Include(AAppliedParts, fpSearch)
     else
       LNewQuery.SearchCondition := '';
@@ -662,6 +964,27 @@ begin
 
   if not ReopenWithQuery(LDataSet, LNewQuery, LQuery, True) then
     SortLocally(LDataSet, ASortFields);
+end;
+
+function TDatabaseGridDACDataSetFeatures.CreateExportDataSet(const ADataSet: TDataSet): TDataSet;
+var
+  LDataSet: TCustomDADataSet;
+  LSQL: string;
+begin
+  if not (ADataSet is TCustomDADataSet) then
+    Exit(nil);
+
+  LDataSet := TCustomDADataSet(ADataSet);
+
+  if LDataSet.Fetched or not CanUseServer(LDataSet, False) then
+    Exit(nil);
+
+  LSQL := LDataSet.SQL.Text;
+
+  if not LDataSet.FilterSQL.IsEmpty then
+    LSQL := AddCondition(LDataSet, LSQL, LDataSet.FilterSQL);
+
+  Result := CreateHelperQuery(LDataSet, LSQL);
 end;
 
 function TDatabaseGridDACDataSetFeatures.GetColumnValues(const ADataSet: TDataSet; const AField: TField;

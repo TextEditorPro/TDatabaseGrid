@@ -6,6 +6,7 @@ uses
   System.Classes, System.Types, System.UITypes, FMX.Controls, FMX.Edit, FMX.Graphics, FMX.Types;
 
 type
+  TDatabaseGridEditorCharEvent = function(const AKey: Char): Boolean of object;
   TDatabaseGridEditorKeyEvent = procedure(var AKey: Word; const AShift: TShiftState) of object;
   TDatabaseGridEditorModifyEvent = function: Boolean of object;
 
@@ -17,6 +18,7 @@ type
     FOnBeginModify: TDatabaseGridEditorModifyEvent;
     FOnChange: TNotifyEvent;
     FOnKeyCommand: TDatabaseGridEditorKeyEvent;
+    FOnValidateChar: TDatabaseGridEditorCharEvent;
     FRightMargin: Integer;
     FSettingText: Boolean;
     function BeginModify: Boolean;
@@ -49,6 +51,7 @@ type
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
     property OnExit;
     property OnKeyCommand: TDatabaseGridEditorKeyEvent read FOnKeyCommand write FOnKeyCommand;
+    property OnValidateChar: TDatabaseGridEditorCharEvent read FOnValidateChar write FOnValidateChar;
   end;
 
 implementation
@@ -219,7 +222,8 @@ begin
       AKeyChar := TControlCharacters.Null;
   end;
 
-  if IsModifyingKey(AKey, AKeyChar, AShift) and not BeginModify then
+  if (AKeyChar >= TCharacters.Space) and Assigned(FOnValidateChar) and not FOnValidateChar(AKeyChar) or
+    IsModifyingKey(AKey, AKeyChar, AShift) and not BeginModify then
   begin
     AKey := 0;
     AKeyChar := TControlCharacters.Null;

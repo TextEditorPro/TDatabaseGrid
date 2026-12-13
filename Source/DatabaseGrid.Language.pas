@@ -4,6 +4,7 @@ interface
 
 resourcestring
   SDatabaseGridAddAllFields = 'Add All Fields';
+  SDatabaseGridAutoFitColumns = 'Auto-fit columns';
   SDatabaseGridBeginsWith = 'begins with';
   SDatabaseGridBetween = 'is between';
   SDatabaseGridCancel = 'Cancel';
@@ -22,9 +23,10 @@ resourcestring
   SDatabaseGridEndsWith = 'ends with';
   SDatabaseGridExport = 'Export...';
   SDatabaseGridExportFilter = 'Excel workbook (*.xlsx)|*.xlsx|CSV file (*.csv)|*.csv|Text file (*.txt)|*.txt|' +
-    'HTML file (*.html)|*.html|JSON file (*.json)|*.json';
+    'HTML file (*.html)|*.html|JSON file (*.json)|*.json|Rich text file (*.rtf)|*.rtf';
   SDatabaseGridExportNoDataSet = 'The grid has no open dataset to export';
   SDatabaseGridExportUnknownFileType = 'Unknown export file type "%s"';
+  SDatabaseGridFilterOnTyping = 'Filter on typing';
   SDatabaseGridEquals = 'equals';
   SDatabaseGridGreater = 'is greater than';
   SDatabaseGridGreaterOrEqual = 'is greater than or equal to';
@@ -39,8 +41,13 @@ resourcestring
   SDatabaseGridLessOrEqual = 'is less than or equal to';
   SDatabaseGridOK = 'OK';
   SDatabaseGridResetZoom = 'Reset zoom (%d%%)';
+  SDatabaseGridRestoreDefaultLayout = 'Restore default layout';
+  SDatabaseGridSearchColumns = 'Search columns...';
+  SDatabaseGridSearchColumnsCaption = 'Search columns';
   SDatabaseGridSelectAll = '(Select all)';
   SDatabaseGridSelectAllRows = 'Select all';
+  SDatabaseGridShowColumns = 'Show or hide columns...';
+  SDatabaseGridShowColumnsCaption = 'Show or hide columns';
   SDatabaseGridShowRowsWhere = 'Show rows where %s';
   SDatabaseGridSortAscending = 'Sort ascending';
   SDatabaseGridSortDescending = 'Sort descending';

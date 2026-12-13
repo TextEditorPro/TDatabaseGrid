@@ -6,6 +6,7 @@ uses
   Winapi.Messages, System.Classes, Vcl.Controls, Vcl.StdCtrls;
 
 type
+  TDatabaseGridEditorCharEvent = function(const AKey: Char): Boolean of object;
   TDatabaseGridEditorKeyEvent = procedure(var AKey: Word; const AShift: TShiftState) of object;
   TDatabaseGridEditorModifyEvent = function: Boolean of object;
 
@@ -13,6 +14,7 @@ type
   strict private
     FOnBeginModify: TDatabaseGridEditorModifyEvent;
     FOnKeyCommand: TDatabaseGridEditorKeyEvent;
+    FOnValidateChar: TDatabaseGridEditorCharEvent;
     function BeginModify: Boolean;
     procedure WMClear(var AMessage: TMessage); message WM_CLEAR;
     procedure WMCut(var AMessage: TMessage); message WM_CUT;
@@ -32,6 +34,7 @@ type
     property OnChange;
     property OnExit;
     property OnKeyCommand: TDatabaseGridEditorKeyEvent read FOnKeyCommand write FOnKeyCommand;
+    property OnValidateChar: TDatabaseGridEditorCharEvent read FOnValidateChar write FOnValidateChar;
   end;
 
 implementation
@@ -83,7 +86,7 @@ begin
     TControlCharacters.Tab, TControlCharacters.CarriageReturn, TControlCharacters.Escape, TCharacters.CtrlBackspace:
       AKey := TControlCharacters.Null;
   else
-    if not BeginModify then
+    if (AKey >= TCharacters.Space) and Assigned(FOnValidateChar) and not FOnValidateChar(AKey) or not BeginModify then
       AKey := TControlCharacters.Null;
   end;
 

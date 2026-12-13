@@ -5,12 +5,14 @@ unit DatabaseGrid;
 interface
 
 uses
-  Winapi.Messages, Winapi.Windows, System.Classes, System.Generics.Collections, System.Types, System.UITypes, Vcl.Controls, Vcl.ExtCtrls,
+  Winapi.Messages, Winapi.Windows, System.Classes, System.Generics.Collections, System.IniFiles, System.Types, System.UITypes,
+  Vcl.Controls, Vcl.ExtCtrls,
   Vcl.Forms, Vcl.Graphics, Vcl.Menus, Vcl.Themes, Data.DB, DatabaseGrid.Border, DatabaseGrid.Colors, DatabaseGrid.ColumnFilter,
   DatabaseGrid.ColumnFilter.Popup, DatabaseGrid.Columns, DatabaseGrid.Consts, DatabaseGrid.DataGrouping, DatabaseGrid.DataLink,
   DatabaseGrid.Editor, DatabaseGrid.Editor.Popups, DatabaseGrid.FilterController, DatabaseGrid.Footer, DatabaseGrid.FooterCalculator,
   DatabaseGrid.Groups, DatabaseGrid.Indicator, DatabaseGrid.Layout, DatabaseGrid.Painter, DatabaseGrid.RowPanel,
-  DatabaseGrid.SearchPanel, DatabaseGrid.SearchPanel.Controls, DatabaseGrid.SelectedRows, DatabaseGrid.Title, DatabaseGrid.Types
+  DatabaseGrid.SavedLayout, DatabaseGrid.SearchPanel, DatabaseGrid.SearchPanel.Controls, DatabaseGrid.SelectedRows, DatabaseGrid.Title,
+  DatabaseGrid.Types
 {$IFDEF DATABASE_GRID_VCL_STYLES}
   , DatabaseGrid.StyleHooks
 {$ENDIF}
@@ -21,14 +23,17 @@ uses
 type
   TDatabaseGridCellHintEvent = procedure(ASender: TObject; const AColumn: TDatabaseGridColumn; var AHint: string) of object;
   TDatabaseGridColumnEvent = procedure(ASender: TObject; const AColumn: TDatabaseGridColumn) of object;
+  TDatabaseGridColumnsDialogEvent = procedure(ASender: TObject; const AKind: TDatabaseGridColumnsDialogKind) of object;
   TDatabaseGridDrawColumnCellEvent = procedure(ASender: TObject; const AColumn: TDatabaseGridColumn; const ACanvas: TCanvas;
     const ARect: TRect; const AState: TDatabaseGridDrawCellStates; var AParams: TDatabaseGridDrawCellParams) of object;
   TDatabaseGridDrawFooterCellEvent = procedure(ASender: TObject; const AColumn: TDatabaseGridColumn; const ACanvas: TCanvas;
     const ARect: TRect; var AParams: TDatabaseGridDrawCellParams) of object;
   TDatabaseGridDrawGroupRowEvent = procedure(ASender: TObject; const ANode: TDatabaseGridGroupNode; const ACanvas: TCanvas;
     const ARect: TRect; const AState: TDatabaseGridDrawCellStates; var AParams: TDatabaseGridDrawGroupRowParams) of object;
+  TDatabaseGridHandledEvent = procedure(ASender: TObject; var AHandled: Boolean) of object;
   TDatabaseGridJumpToColumnEvent = procedure(ASender: TObject; var AColumn: TDatabaseGridColumn) of object;
   TDatabaseGridMoveRecordEvent = procedure(ASender: TObject; const AFromIndex, AToIndex: Integer) of object;
+  TDatabaseGridSelectionAllowedEvent = procedure(ASender: TObject; var AAllowed: Boolean) of object;
   TDatabaseGridTitleMenuPopupEvent = procedure(ASender: TObject; const AMenu: TPopupMenu) of object;
 
   TCustomDatabaseGrid = class;
@@ -86,6 +91,8 @@ type
     end;
 
   strict private
+    FApplyingFilters: Boolean;
+    FBackgroundText: string;
     FBorder: TDatabaseGridBorder;
     FColors: TDatabaseGridColors;
     FColumnFilter: TDatabaseGridColumnFilter;
@@ -98,6 +105,8 @@ type
     FCurrentColumnIndex: Integer;
     FDataGrouping: TDatabaseGridDataGrouping;
     FDataLink: TDatabaseGridDataLink;
+    FDefaultLayout: TDatabaseGridSavedLayout;
+    FDefaultLayoutFixed: Boolean;
     FDragScrollTimer: TTimer;
     FDropDownList: TDatabaseGridDropDownList;
     FEditColumn: TDatabaseGridColumn;
@@ -117,6 +126,8 @@ type
     FMouse: TDatabaseGridMouse;
     FMouseScrollTimer: TTimer;
     FOnAfterApplyFilter: TNotifyEvent;
+    FOnAfterColumnsDialog: TDatabaseGridColumnsDialogEvent;
+    FOnApplyFilter: TDatabaseGridHandledEvent;
     FOnCellClick: TDatabaseGridColumnEvent;
     FOnCellHint: TDatabaseGridCellHintEvent;
     FOnColumnMove: TDatabaseGridColumnEvent;
@@ -136,6 +147,8 @@ type
     FOnRowPanelExpanding: TDatabaseGridRowPanelQueryEvent;
     FOnScroll: TNotifyEvent;
     FOnSearchFilter: TNotifyEvent;
+    FOnSelectAll: TDatabaseGridHandledEvent;
+    FOnSelectionAllowed: TDatabaseGridSelectionAllowedEvent;
     FOnSelectionChanged: TNotifyEvent;
     FOnSortMarkingChanged: TNotifyEvent;
     FOnTitleClick: TDatabaseGridColumnEvent;
@@ -168,12 +181,14 @@ type
     function CanEditColumn(const AColumn: TDatabaseGridColumn): Boolean;
     function CanEditCurrentCell: Boolean;
     function CanMoveRecords: Boolean;
+    function CanRestoreDefaultLayout: Boolean;
     function CanRunSelectionCommand(const ACommand: TDatabaseGridTitleMenuCommand): Boolean;
     function CanSelectRows: Boolean;
     function CanSortColumn(const AColumn: TDatabaseGridColumn): Boolean;
     function CanStartColumnMove(const AShift: TShiftState; const AX, AY: Integer): Boolean;
     function CreateMeasureBitmap: TBitmap;
     function EditorBeginModify: Boolean;
+    function EditorValidateChar(const AKey: Char): Boolean;
     function GetColumnIndent(const AColumn: TDatabaseGridColumn): Integer;
     function GetCurrentCellScreenRect: TRect;
     function GetCurrentColumn: TDatabaseGridColumn;
@@ -202,6 +217,7 @@ type
     function GetRowPanelSizingBarHeight: Integer;
     function GetRowRecord(const ARow: Integer): Integer;
     function GetRowTop(const ARow: Integer): Integer;
+    function GetSavedLayout: TDatabaseGridSavedLayout;
     function GetThumbPosition(const ARange, APosition: Integer): Integer;
     function GetTitleButtonColumnAt(const AX, AY: Integer): TDatabaseGridColumn;
     function GetTopRow: Integer;
@@ -228,9 +244,12 @@ type
     function IsRowPanelSignAt(const AX, AY: Integer): Boolean;
     function IsRowPanelSizingBarAt(const AX, AY: Integer): Boolean;
     function IsRowSelected(const ARow: Integer): Boolean;
+    function IsSelectionAllowed: Boolean;
+    function IsValidEditorChar(const AColumn: TDatabaseGridColumn; const AKey: Char; const AText: string): Boolean;
     function MeasureTitleWidth(const ACanvas: TCanvas; const AColumn: TDatabaseGridColumn): Integer;
     function MoveRowBy(const ADistance: Integer): Boolean;
     function ScaleMetric(const AValue: Integer): Integer;
+    procedure ApplySavedLayout(const ALayout: TDatabaseGridSavedLayout);
     procedure BindColumns;
     procedure BorderChanged(ASender: TObject);
     procedure BorderStyleChanged(ASender: TObject);
@@ -320,10 +339,12 @@ type
     procedure SearchPanelChanged(ASender: TObject);
     procedure SearchPanelRefresh(ASender: TObject);
     procedure SearchPanelSetFocus(ASender: TObject);
+    procedure SelectAllDataRows;
     procedure SelectCellsAt(const AX, AY: Integer);
     procedure SelectCheckBoxRows(const AY: Integer);
     procedure SelectedRowsChanged(ASender: TObject);
     procedure SelectRowRange(const AFirstRow, ALastRow: Integer; const ASelected: Boolean);
+    procedure SetBackgroundText(const AValue: string);
     procedure SetBorder(const AValue: TDatabaseGridBorder);
     procedure SetColumnText(const AColumn: TDatabaseGridColumn; const AText: string);
     procedure SetColors(const AValue: TDatabaseGridColors);
@@ -354,10 +375,12 @@ type
     procedure StartColumnMove(const AX, AY: Integer);
     procedure StartMouseScrolling(const AX, AY: Integer);
     procedure StopMouseScrolling;
+    procedure SortMarkingChanged;
     procedure SynchronizeRowPanel;
     procedure TitleClick(const AColumn: TDatabaseGridColumn; const AShift: TShiftState);
     procedure TitleMenuItemClick(ASender: TObject);
     procedure ToggleCheckBox;
+    procedure ToggleCurrentRowSelection;
     procedure UpdateColumnDropIndex(const AX: Integer);
     procedure UpdateDataSetFeatures;
     procedure UpdateDragScrolling(const AX, AY: Integer);
@@ -419,6 +442,8 @@ type
     destructor Destroy; override;
     function CanEdit: Boolean;
     function GetAreaAt(const AX, AY: Integer): TDatabaseGridArea;
+    function LoadLayout(const AIniFile: TCustomIniFile; const ASection: string; const AName: string = ''): Boolean;
+    function ShowColumnsDialog(const AKind: TDatabaseGridColumnsDialogKind): Boolean;
     procedure AddFieldColumns;
     procedure AfterConstruction; override;
     procedure ApplySearchFilter;
@@ -441,15 +466,19 @@ type
     procedure MoveColumn(const AColumn: TDatabaseGridColumn; const AIndex: Integer);
     procedure PasteFromClipboard;
     procedure RefreshData;
+    procedure RestoreDefaultLayout;
+    procedure SaveLayout(const AIniFile: TCustomIniFile; const ASection: string; const AName: string = '');
     procedure SelectAllCells;
     procedure SelectAllRows;
     procedure SetOption(const AOption: TDatabaseGridOption; const AEnabled: Boolean);
     procedure SetSortMarker(const AColumn: TDatabaseGridColumn; const ASortMarker: TDatabaseGridSortMarker; const AAppend: Boolean = False);
     procedure ShowColumnFilterPopup(const AColumn: TDatabaseGridColumn);
     procedure ShowExportDialog;
+    procedure StoreDefaultLayout;
     procedure ZoomIn;
     procedure ZoomOut;
     procedure ZoomReset;
+    property BackgroundText: string read FBackgroundText write SetBackgroundText;
     property Border: TDatabaseGridBorder read FBorder write SetBorder;
     property Colors: TDatabaseGridColors read FColors write SetColors;
     property ColumnFilter: TDatabaseGridColumnFilter read FColumnFilter write SetColumnFilter;
@@ -464,6 +493,8 @@ type
     property InplaceEditor: TDatabaseGridEditor read FEditor;
     property Indicator: TDatabaseGridIndicator read FIndicator write SetIndicator;
     property OnAfterApplyFilter: TNotifyEvent read FOnAfterApplyFilter write FOnAfterApplyFilter;
+    property OnAfterColumnsDialog: TDatabaseGridColumnsDialogEvent read FOnAfterColumnsDialog write FOnAfterColumnsDialog;
+    property OnApplyFilter: TDatabaseGridHandledEvent read FOnApplyFilter write FOnApplyFilter;
     property OnCellClick: TDatabaseGridColumnEvent read FOnCellClick write FOnCellClick;
     property OnCellHint: TDatabaseGridCellHintEvent read FOnCellHint write FOnCellHint;
     property OnColumnMove: TDatabaseGridColumnEvent read FOnColumnMove write FOnColumnMove;
@@ -483,6 +514,8 @@ type
     property OnRowPanelExpanding: TDatabaseGridRowPanelQueryEvent read FOnRowPanelExpanding write FOnRowPanelExpanding;
     property OnScroll: TNotifyEvent read FOnScroll write FOnScroll;
     property OnSearchFilter: TNotifyEvent read FOnSearchFilter write FOnSearchFilter;
+    property OnSelectAll: TDatabaseGridHandledEvent read FOnSelectAll write FOnSelectAll;
+    property OnSelectionAllowed: TDatabaseGridSelectionAllowedEvent read FOnSelectionAllowed write FOnSelectionAllowed;
     property OnSelectionChanged: TNotifyEvent read FOnSelectionChanged write FOnSelectionChanged;
     property OnSortMarkingChanged: TNotifyEvent read FOnSortMarkingChanged write FOnSortMarkingChanged;
     property OnTitleClick: TDatabaseGridColumnEvent read FOnTitleClick write FOnTitleClick;
@@ -508,6 +541,7 @@ type
     property Align;
     property AlignWithMargins;
     property Anchors;
+    property BackgroundText;
     property Border;
     property Colors;
     property ColumnFilter;
@@ -522,6 +556,8 @@ type
     property Indicator;
     property Margins;
     property OnAfterApplyFilter;
+    property OnAfterColumnsDialog;
+    property OnApplyFilter;
     property OnCellClick;
     property OnCellHint;
     property OnClick;
@@ -552,6 +588,8 @@ type
     property OnRowPanelExpanding;
     property OnScroll;
     property OnSearchFilter;
+    property OnSelectAll;
+    property OnSelectionAllowed;
     property OnSelectionChanged;
     property OnSortMarkingChanged;
     property OnTitleClick;
@@ -581,7 +619,7 @@ var
 implementation
 
 uses
-  System.Math, System.SysUtils, System.Variants, Vcl.Clipbrd, Vcl.Dialogs, Vcl.ToolWin, DatabaseGrid.Clipboard,
+  System.Generics.Defaults, System.Math, System.SysUtils, System.Variants, Vcl.Clipbrd, Vcl.Dialogs, Vcl.ToolWin, DatabaseGrid.Clipboard,
   DatabaseGrid.ColumnListDialog, DatabaseGrid.DataSetFeatures, DatabaseGrid.Export, DatabaseGrid.Glyphs, DatabaseGrid.Language
 {$IFDEF ALPHASKINS}
   , sConst, sGraphUtils, sMessages, sSkinManager, sStyleSimply, sVCLUtils
@@ -668,8 +706,6 @@ begin
   FDataLink.OnLayoutChanged := DataLinkLayoutChanged;
   FDataLink.OnRecordChanged := DataLinkRecordChanged;
   FDataLink.OnUpdateData := DataLinkUpdateData;
-  FFilterController := TDatabaseGridFilterController.Create(FColumns);
-  FFooterCalculator := TDatabaseGridFooterCalculator.Create(FColumns, FDataLink, FFilterController);
   FGroups := TDatabaseGridGroups.Create(FDataLink);
   FGroups.OnChange := GroupsChanged;
   FGroups.OnExpandedChange := GroupsExpandedChange;
@@ -688,8 +724,11 @@ begin
   FSearchPanelControls.OnRefresh := SearchPanelRefresh;
   FSearchPanel.OnGetFocusedControl := FSearchPanelControls.GetFocusedControl;
   FSearchPanel.OnSetFocus := SearchPanelSetFocus;
+  FFilterController := TDatabaseGridFilterController.Create(FColumns, FSearchPanel);
+  FFooterCalculator := TDatabaseGridFooterCalculator.Create(FColumns, FDataLink, FFilterController);
   FSelectedRows := TDatabaseGridSelectedRows.Create(FDataLink);
   FSelectedRows.OnChange := SelectedRowsChanged;
+  FSelectedRows.OnSelectionAllowed := IsSelectionAllowed;
   FSortMarkedColumns := TList<TDatabaseGridColumn>.Create;
   FPainter := TDatabaseGridPainter.Create(FStyledColors, FDataLink, FGroups, FIndicator, FLayout, FSelectedRows,
     FSortMarkedColumns);
@@ -780,6 +819,8 @@ begin
   UpdateMetrics;
   UpdateLayout;
   InvalidateFooterValues;
+
+  FDefaultLayout := GetSavedLayout;
 {$IFDEF ALPHASKINS}
   FSkinData.Loaded(False);
 {$ENDIF}
@@ -827,6 +868,11 @@ begin
     (FDataLink.DataSet.RecNo > 0);
 end;
 
+function TCustomDatabaseGrid.CanRestoreDefaultLayout: Boolean;
+begin
+  Result := (Length(FDefaultLayout.Columns) > 0) or FColumns.AutoCreated and FDataLink.Active;
+end;
+
 function TCustomDatabaseGrid.CanRunSelectionCommand(const ACommand: TDatabaseGridTitleMenuCommand): Boolean;
 begin
   Result := CanSelectRows and FIndicator.TitleMenu.Commands[ACommand].Visible;
@@ -867,14 +913,133 @@ begin
 end;
 
 function TCustomDatabaseGrid.ApplyFilters: Boolean;
+var
+  LHandled: Boolean;
 begin
-  Result := FDataLink.Active;
+  Result := FDataLink.Active and not FApplyingFilters;
 
-  if Result then
+  if not Result then
+    Exit;
+
+  LHandled := False;
+
+  if Assigned(FOnApplyFilter) then
   begin
-    FFilterController.Apply(FDataLink.DataSet, Trim(FSearchPanel.Text));
-    FSearchPanelControls.AppliedText := FFilterController.Text;
+    FApplyingFilters := True;
+    try
+      FOnApplyFilter(Self, LHandled);
+    finally
+      FApplyingFilters := False;
+    end;
   end;
+
+  if LHandled then
+    FFilterController.RemoveForApplication(Trim(FSearchPanel.Text))
+  else
+  if FDataLink.Active then
+    FFilterController.Apply(FDataLink.DataSet, Trim(FSearchPanel.Text));
+
+  FSearchPanelControls.AppliedText := FFilterController.Text;
+end;
+
+procedure TCustomDatabaseGrid.ApplySavedLayout(const ALayout: TDatabaseGridSavedLayout);
+var
+  LColumn, LCurrentColumn: TDatabaseGridColumn;
+  LSavedColumns: TArray<TDatabaseGridSavedColumn>;
+  LSearchChanged, LSortChanged: Boolean;
+  LSortIndex: Integer;
+begin
+  if Assigned(FEditColumn) then
+    EndEdit;
+
+  CollapseCellRange;
+
+  LCurrentColumn := GetCurrentColumn;
+  LSearchChanged := False;
+  LSortChanged := False;
+
+  LSavedColumns := Copy(ALayout.Columns);
+
+  TArray.Sort<TDatabaseGridSavedColumn>(LSavedColumns, TComparer<TDatabaseGridSavedColumn>.Construct(
+    function(const ALeft, ARight: TDatabaseGridSavedColumn): Integer
+    begin
+      Result := ALeft.Index - ARight.Index;
+    end));
+
+  FColumns.BeginUpdate;
+  try
+    for var LIndex := 0 to High(LSavedColumns) do
+    begin
+      LColumn := FColumns.FindColumn(LSavedColumns[LIndex].FieldName);
+
+      if not Assigned(LColumn) then
+        Continue;
+
+      LColumn.Index := EnsureRange(LSavedColumns[LIndex].Index, 0, FColumns.Count - 1);
+      LColumn.Visible := LSavedColumns[LIndex].Visible;
+
+      if LSavedColumns[LIndex].Width > 0 then
+        LColumn.Width := MulDiv(LSavedColumns[LIndex].Width, CurrentPPI, USER_DEFAULT_SCREEN_DPI);
+
+      if (coSearch in LColumn.Options) <> LSavedColumns[LIndex].Search then
+      begin
+        LColumn.SetOption(coSearch, LSavedColumns[LIndex].Search);
+
+        LSearchChanged := True;
+      end;
+
+      if LColumn.Title.SortMarker <> LSavedColumns[LIndex].SortMarker then
+      begin
+        LColumn.Title.SortMarker := LSavedColumns[LIndex].SortMarker;
+
+        LSortChanged := True;
+      end;
+    end;
+  finally
+    FColumns.EndUpdate;
+  end;
+
+  TArray.Sort<TDatabaseGridSavedColumn>(LSavedColumns, TComparer<TDatabaseGridSavedColumn>.Construct(
+    function(const ALeft, ARight: TDatabaseGridSavedColumn): Integer
+    begin
+      Result := ALeft.SortIndex - ARight.SortIndex;
+    end));
+
+  LSortIndex := 0;
+
+  for var LIndex := 0 to High(LSavedColumns) do
+  begin
+    LColumn := FColumns.FindColumn(LSavedColumns[LIndex].FieldName);
+
+    if (LSavedColumns[LIndex].SortIndex <= 0) or not FSortMarkedColumns.Contains(LColumn) then
+      Continue;
+
+    if FSortMarkedColumns[LSortIndex] <> LColumn then
+    begin
+      FSortMarkedColumns.Move(FSortMarkedColumns.IndexOf(LColumn), LSortIndex);
+
+      LSortChanged := True;
+    end;
+
+    Inc(LSortIndex);
+  end;
+
+  if Assigned(LCurrentColumn) then
+    FCurrentColumnIndex := LCurrentColumn.Index;
+
+  if ALayout.HasOptions then
+  begin
+    SetOption(dgoAutoFitColumns, ALayout.AutoFitColumns);
+    FSearchPanel.SetOption(spoFilterOnTyping, ALayout.FilterOnTyping);
+  end;
+
+  if LSortChanged then
+    SortMarkingChanged;
+
+  if LSearchChanged and not FFilterController.Text.IsEmpty then
+    ApplyFilters;
+
+  Invalidate;
 end;
 
 procedure TCustomDatabaseGrid.ApplySearchFilter;
@@ -1333,6 +1498,20 @@ begin
   Result := FLayout.GetAreaAt(AX, AY);
 end;
 
+function TCustomDatabaseGrid.EditorValidateChar(const AKey: Char): Boolean;
+var
+  LText: string;
+begin
+  if not Assigned(FEditColumn) then
+    Exit(True);
+
+  LText := FEditor.Text;
+
+  Delete(LText, FEditor.SelStart + 1, FEditor.SelLength);
+
+  Result := IsValidEditorChar(FEditColumn, AKey, LText);
+end;
+
 function TCustomDatabaseGrid.GetColumnIndent(const AColumn: TDatabaseGridColumn): Integer;
 begin
   if FRowPanel.Active and (FLayout.VisibleColumnCount > 0) and (FLayout.VisibleColumns[0] = AColumn) then
@@ -1536,6 +1715,35 @@ begin
 
   if Assigned(Result) and IsAutoFitColumn(Result) and not Assigned(GetNextAutoFitColumn(Result)) then
     Result := nil;
+end;
+
+function TCustomDatabaseGrid.GetSavedLayout: TDatabaseGridSavedLayout;
+var
+  LColumn: TDatabaseGridColumn;
+  LSavedColumn: TDatabaseGridSavedColumn;
+begin
+  Result := Default(TDatabaseGridSavedLayout);
+  Result.AutoFitColumns := dgoAutoFitColumns in FOptions;
+  Result.FilterOnTyping := spoFilterOnTyping in FSearchPanel.Options;
+  Result.HasOptions := True;
+
+  for var LIndex := 0 to FColumns.Count - 1 do
+  begin
+    LColumn := FColumns[LIndex];
+
+    if LColumn.FieldName.IsEmpty then
+      Continue;
+
+    LSavedColumn.FieldName := LColumn.FieldName;
+    LSavedColumn.Index := LIndex;
+    LSavedColumn.Search := coSearch in LColumn.Options;
+    LSavedColumn.SortIndex := FSortMarkedColumns.IndexOf(LColumn) + 1;
+    LSavedColumn.SortMarker := LColumn.Title.SortMarker;
+    LSavedColumn.Visible := LColumn.Visible;
+    LSavedColumn.Width := MulDiv(LColumn.Width, USER_DEFAULT_SCREEN_DPI, CurrentPPI);
+
+    Result.Columns := Result.Columns + [LSavedColumn];
+  end;
 end;
 
 function TCustomDatabaseGrid.GetSelectedCells(out ABookmarks: TArray<TBookmark>; out AColumns: TArray<TDatabaseGridColumn>): Boolean;
@@ -2088,6 +2296,40 @@ begin
   end;
 end;
 
+function TCustomDatabaseGrid.IsSelectionAllowed: Boolean;
+begin
+  Result := True;
+
+  if Assigned(FOnSelectionAllowed) then
+    FOnSelectionAllowed(Self, Result);
+end;
+
+function TCustomDatabaseGrid.IsValidEditorChar(const AColumn: TDatabaseGridColumn; const AKey: Char; const AText: string): Boolean;
+var
+  LField: TField;
+begin
+  LField := AColumn.Field;
+
+  if not Assigned(LField) or (AKey < TCharacters.Space) or (AColumn.GetEditorKind in [ekLookup, ekPickList]) then
+    Exit(True);
+
+  Result := LField.IsValidChar(AKey) and not ((AKey = FormatSettings.DecimalSeparator) and
+    (LField.DataType in [ftFloat, ftCurrency, ftBCD, ftFMTBcd, ftExtended, ftSingle]) and AText.Contains(AKey));
+end;
+
+function TCustomDatabaseGrid.LoadLayout(const AIniFile: TCustomIniFile; const ASection: string; const AName: string = ''): Boolean;
+var
+  LLayout: TDatabaseGridSavedLayout;
+begin
+  if not FDefaultLayoutFixed then
+    StoreDefaultLayout;
+
+  Result := ReadDatabaseGridLayout(AIniFile, ASection, if AName.IsEmpty then Name else AName, LLayout);
+
+  if Result then
+    ApplySavedLayout(LLayout);
+end;
+
 function TCustomDatabaseGrid.MeasureTitleWidth(const ACanvas: TCanvas; const AColumn: TDatabaseGridColumn): Integer;
 var
   LCaptionWidth: Integer;
@@ -2187,7 +2429,7 @@ var
   LGroupStarted: Boolean;
 
   procedure AddItem(const ACaption: string; const ACommand: TDatabaseGridTitleMenuCommand; const AShortCut: TShortCut;
-    const AEnabled: Boolean = True);
+    const AEnabled: Boolean = True; const AChecked: Boolean = False);
   var
     LItem: TMenuItem;
   begin
@@ -2201,6 +2443,7 @@ var
 
     LItem := TMenuItem.Create(FTitleMenu);
     LItem.Caption := ACaption;
+    LItem.Checked := AChecked;
     LItem.Enabled := AEnabled;
     LItem.ImageIndex := FIndicator.TitleMenu.Commands[ACommand].ImageIndex;
     LItem.ShortCut := AShortCut;
@@ -2236,6 +2479,19 @@ begin
   AddItem(SDatabaseGridJumpToColumn, tmcJumpToColumn, Vcl.Menus.ShortCut(Ord('J'), [ssCtrl]));
   AddItem(SDatabaseGridJumpToFirstColumn, tmcJumpToFirstColumn, Vcl.Menus.ShortCut(vkHome, []));
   AddItem(SDatabaseGridJumpToLastColumn, tmcJumpToLastColumn, Vcl.Menus.ShortCut(vkEnd, []));
+
+  StartGroup;
+  AddItem(SDatabaseGridRestoreDefaultLayout, tmcRestoreDefaultLayout, 0, CanRestoreDefaultLayout);
+  AddItem(SDatabaseGridShowColumns, tmcShowColumns, 0, FColumns.Count > 0);
+
+  if FSearchPanel.Visible then
+    AddItem(SDatabaseGridSearchColumns, tmcSearchColumns, 0, FColumns.Count > 0);
+
+  StartGroup;
+  AddItem(SDatabaseGridAutoFitColumns, tmcAutoFitColumns, 0, True, dgoAutoFitColumns in FOptions);
+
+  if FSearchPanel.Visible then
+    AddItem(SDatabaseGridFilterOnTyping, tmcFilterOnTyping, 0, True, spoFilterOnTyping in FSearchPanel.Options);
 
   StartGroup;
   AddItem(SDatabaseGridExport, tmcExport, 0, FDataLink.Active);
@@ -2880,7 +3136,7 @@ begin
 
   if (dgoMultiSelect in FOptions) and (ssCtrl in AShift) and (LRow <> LActiveRow) and (FSelectedRows.Count = 0) and
     FDataLink.Active and (FDataLink.DataSet.State = dsBrowse) and not FDataLink.DataSet.IsEmpty and
-    not Assigned(FGroups.GetRowNode(LActiveRow)) then
+    not Assigned(FGroups.GetRowNode(LActiveRow)) and IsSelectionAllowed then
     LPreviousBookmark := FDataLink.DataSet.Bookmark;
 
   if FMouse.DownArea = gaData then
@@ -2968,7 +3224,7 @@ begin
       if Assigned(LPreviousBookmark) then
         FSelectedRows.Select(LPreviousBookmark, True);
 
-      FSelectedRows.CurrentRowSelected := not FSelectedRows.CurrentRowSelected;
+      ToggleCurrentRowSelection;
     finally
       FSelectedRows.EndUpdate;
     end;
@@ -3398,7 +3654,7 @@ begin
         LNode.Expanded := True;
     vkSpace:
       if (dgoMultiSelect in FOptions) and not Assigned(LNode) then
-        FSelectedRows.CurrentRowSelected := not FSelectedRows.CurrentRowSelected;
+        ToggleCurrentRowSelection;
   end;
 end;
 
@@ -3637,7 +3893,7 @@ begin
       begin
         AKey := 0;
 
-        FSelectedRows.SelectAll;
+        SelectAllDataRows;
       end
       else
       if IsCellMode and FDataLink.Active then
@@ -3744,7 +4000,7 @@ begin
       MoveCurrentColumn(1);
     vkSpace:
       if dgoMultiSelect in FOptions then
-        FSelectedRows.CurrentRowSelected := not FSelectedRows.CurrentRowSelected;
+        ToggleCurrentRowSelection;
   end;
 end;
 
@@ -3765,7 +4021,7 @@ begin
     if (AKey >= TCharacters.Space) and (AKey <> TCharacters.CtrlBackspace) and not ((AKey = ' ') and (dgoMultiSelect in FOptions)) and CanEditCurrentCell and
       IsInlineEditor(GetCurrentColumn) then
     begin
-      if not Assigned(FEditColumn) then
+      if not Assigned(FEditColumn) and IsValidEditorChar(GetCurrentColumn, AKey, '') then
         ShowEditor(True);
 
       if Assigned(FEditColumn) then
@@ -4203,6 +4459,7 @@ begin
   Canvas.Font := Font;
   Canvas.Font.Height := FLayout.FontHeight;
 
+  LState.BackgroundText := FBackgroundText;
   LState.ClientRect := ClientRect;
   LState.ColumnDropIndex := if FMouse.ColumnMoving then FMouse.ColumnDropIndex else -1;
   LState.CurrentColumn := GetCurrentColumn;
@@ -4932,6 +5189,19 @@ begin
   FMouse.CheckBoxRowOffset := LRow - GetCurrentRow;
 end;
 
+procedure TCustomDatabaseGrid.SelectAllDataRows;
+var
+  LHandled: Boolean;
+begin
+  LHandled := False;
+
+  if Assigned(FOnSelectAll) then
+    FOnSelectAll(Self, LHandled);
+
+  if not LHandled then
+    FSelectedRows.SelectAll;
+end;
+
 procedure TCustomDatabaseGrid.SelectedRowsChanged(ASender: TObject);
 begin
   if csDestroying in ComponentState then
@@ -4941,6 +5211,25 @@ begin
 
   if Assigned(FOnSelectionChanged) then
     FOnSelectionChanged(Self);
+end;
+
+procedure TCustomDatabaseGrid.RestoreDefaultLayout;
+begin
+  if Length(FDefaultLayout.Columns) > 0 then
+    ApplySavedLayout(FDefaultLayout)
+  else
+  if FColumns.AutoCreated and FDataLink.Active then
+  begin
+    FColumns.CreateFromFields(FDataLink.DataSet, FLayout.CharWidth, ScaleMetric(TDatabaseGridSize.MaxAutoColumnWidth));
+    FColumns.BindFields(FDataLink.DataSet);
+
+    FitColumnsToTitles;
+  end;
+end;
+
+procedure TCustomDatabaseGrid.SaveLayout(const AIniFile: TCustomIniFile; const ASection: string; const AName: string = '');
+begin
+  WriteDatabaseGridLayout(AIniFile, ASection, if AName.IsEmpty then Name else AName, GetSavedLayout);
 end;
 
 procedure TCustomDatabaseGrid.SelectAllCells;
@@ -4967,7 +5256,7 @@ end;
 procedure TCustomDatabaseGrid.SelectAllRows;
 begin
   if dgoMultiSelect in FOptions then
-    FSelectedRows.SelectAll;
+    SelectAllDataRows;
 end;
 
 procedure TCustomDatabaseGrid.SelectRowRange(const AFirstRow, ALastRow: Integer; const ASelected: Boolean);
@@ -4987,7 +5276,8 @@ begin
 
       FDataLink.ActiveRecord := LRecordIndex;
 
-      FSelectedRows.Select(FDataLink.DataSet.Bookmark, ASelected);
+      if not ASelected or IsSelectionAllowed then
+        FSelectedRows.Select(FDataLink.DataSet.Bookmark, ASelected);
     end;
   finally
     FDataLink.ActiveRecord := LActiveRecord;
@@ -5035,6 +5325,16 @@ begin
   end;
 
   LField.Text := LText;
+end;
+
+procedure TCustomDatabaseGrid.SetBackgroundText(const AValue: string);
+begin
+  if FBackgroundText <> AValue then
+  begin
+    FBackgroundText := AValue;
+
+    Invalidate;
+  end;
 end;
 
 procedure TCustomDatabaseGrid.SetBorder(const AValue: TDatabaseGridBorder);
@@ -5246,12 +5546,7 @@ begin
     FColumns.EndUpdate;
   end;
 
-  FSortingApplied := False;
-
-  if Assigned(FOnSortMarkingChanged) then
-    FOnSortMarkingChanged(Self)
-  else
-    ApplySorting;
+  SortMarkingChanged;
 end;
 
 procedure TCustomDatabaseGrid.SetTitle(const AValue: TDatabaseGridTitle);
@@ -5350,9 +5645,94 @@ begin
   LPopup.Popup(GetCurrentCellScreenRect);
 end;
 
+function TCustomDatabaseGrid.ShowColumnsDialog(const AKind: TDatabaseGridColumnsDialogKind): Boolean;
+var
+  LChecked: TArray<Boolean>;
+  LColumn: TDatabaseGridColumn;
+  LColumns: TArray<TDatabaseGridColumn>;
+  LFilterChanged, LSortChanged: Boolean;
+begin
+  if Assigned(FEditColumn) then
+    EndEdit;
+
+  LChecked := nil;
+  LColumns := nil;
+
+  for var LIndex := 0 to FColumns.Count - 1 do
+  begin
+    LColumn := FColumns[LIndex];
+
+    if (AKind = cdkSearchColumns) and not LColumn.Visible then
+      Continue;
+
+    LChecked := LChecked + [if AKind = cdkVisibleColumns then LColumn.Visible else coSearch in LColumn.Options];
+    LColumns := LColumns + [LColumn];
+  end;
+
+  Result := TDatabaseGridColumnListDialog.ExecuteCheckList(Self, Font, if AKind = cdkVisibleColumns then SDatabaseGridShowColumnsCaption
+    else SDatabaseGridSearchColumnsCaption, LColumns, AKind = cdkVisibleColumns, LChecked);
+
+  if not Result then
+    Exit;
+
+  CollapseCellRange;
+
+  LFilterChanged := not FFilterController.Text.IsEmpty;
+  LSortChanged := False;
+
+  FColumns.OnFilterChange := nil;
+  FColumns.BeginUpdate;
+  try
+    for var LIndex := 0 to High(LColumns) do
+    begin
+      LColumn := LColumns[LIndex];
+
+      if AKind = cdkSearchColumns then
+      begin
+        LColumn.SetOption(coSearch, LChecked[LIndex]);
+
+        Continue;
+      end;
+
+      LColumn.Visible := LChecked[LIndex];
+
+      if LColumn.Visible then
+        Continue;
+
+      if LColumn.Filter.Active then
+      begin
+        LColumn.Filter.Clear;
+
+        LFilterChanged := True;
+      end;
+
+      if LColumn.Title.SortMarker <> smNone then
+      begin
+        LColumn.Title.SortMarker := smNone;
+
+        LSortChanged := True;
+      end;
+    end;
+  finally
+    FColumns.EndUpdate;
+    FColumns.OnFilterChange := ColumnsFilterChanged;
+  end;
+
+  if LSortChanged then
+    SortMarkingChanged;
+
+  if LFilterChanged then
+    ColumnsFilterChanged(FColumns);
+
+  Invalidate;
+
+  if Assigned(FOnAfterColumnsDialog) then
+    FOnAfterColumnsDialog(Self, AKind);
+end;
+
 procedure TCustomDatabaseGrid.ShowExportDialog;
 const
-  FILTER_FORMATS: array [1..5] of TDatabaseGridExportFormat = (efXlsx, efCsv, efText, efHtml, efJson);
+  FILTER_FORMATS: array [1..6] of TDatabaseGridExportFormat = (efXlsx, efCsv, efText, efHtml, efJson, efRtf);
 var
   LDialog: TSaveDialog;
   LExport: TDatabaseGridExport;
@@ -5416,6 +5796,7 @@ begin
     FEditor.OnChange := EditorChange;
     FEditor.OnExit := EditorExit;
     FEditor.OnKeyCommand := EditorKeyCommand;
+    FEditor.OnValidateChar := EditorValidateChar;
   end;
 
   FEditColumn := LColumn;
@@ -5499,6 +5880,22 @@ begin
   LPopup.OnAccept := MemoPopupAccept;
   LPopup.OnClose := EditorPopupClose;
   LPopup.Popup(LRect);
+end;
+
+procedure TCustomDatabaseGrid.SortMarkingChanged;
+begin
+  FSortingApplied := False;
+
+  if Assigned(FOnSortMarkingChanged) then
+    FOnSortMarkingChanged(Self)
+  else
+    ApplySorting;
+end;
+
+procedure TCustomDatabaseGrid.StoreDefaultLayout;
+begin
+  FDefaultLayout := GetSavedLayout;
+  FDefaultLayoutFixed := True;
 end;
 
 procedure TCustomDatabaseGrid.StartColumnMove(const AX, AY: Integer);
@@ -5594,7 +5991,7 @@ procedure TCustomDatabaseGrid.TitleMenuItemClick(ASender: TObject);
 begin
   case TDatabaseGridTitleMenuCommand((ASender as TMenuItem).Tag) of
     tmcSelectAll:
-      FSelectedRows.SelectAll;
+      SelectAllDataRows;
     tmcInvertSelection:
       FSelectedRows.Invert;
     tmcUnselectAll:
@@ -5605,6 +6002,16 @@ begin
       MoveCurrentColumn(-FColumns.Count);
     tmcJumpToLastColumn:
       MoveCurrentColumn(FColumns.Count);
+    tmcRestoreDefaultLayout:
+      RestoreDefaultLayout;
+    tmcShowColumns:
+      ShowColumnsDialog(cdkVisibleColumns);
+    tmcSearchColumns:
+      ShowColumnsDialog(cdkSearchColumns);
+    tmcAutoFitColumns:
+      SetOption(dgoAutoFitColumns, not (dgoAutoFitColumns in FOptions));
+    tmcFilterOnTyping:
+      FSearchPanel.SetOption(spoFilterOnTyping, not (spoFilterOnTyping in FSearchPanel.Options));
     tmcExport:
       ShowExportDialog;
     tmcZoomIn:
@@ -5637,6 +6044,15 @@ begin
 
   if Assigned(FDragScrollTimer) then
     FDragScrollTimer.Enabled := LOutside;
+end;
+
+procedure TCustomDatabaseGrid.ToggleCurrentRowSelection;
+begin
+  if FSelectedRows.CurrentRowSelected then
+    FSelectedRows.CurrentRowSelected := False
+  else
+  if IsSelectionAllowed then
+    FSelectedRows.CurrentRowSelected := True;
 end;
 
 procedure TCustomDatabaseGrid.UpdateColumnDropIndex(const AX: Integer);

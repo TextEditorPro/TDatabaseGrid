@@ -3,7 +3,7 @@ unit DatabaseGrid.FilterController;
 interface
 
 uses
-  System.Classes, Data.DB, DatabaseGrid.Columns, DatabaseGrid.DataSetFeatures;
+  System.Classes, Data.DB, DatabaseGrid.Columns, DatabaseGrid.DataSetFeatures, DatabaseGrid.SearchPanel;
 
 type
   TDatabaseGridFilterController = class(TComponent)
@@ -11,6 +11,7 @@ type
     TDatabaseGridFilterState = record
       DataSet: TDataSet;
       LocalColumnFilters: Boolean;
+      NumberWords: TArray<Boolean>;
       PreviousFilter: string;
       PreviousFiltered: Boolean;
       PreviousOnFilterRecord: TFilterRecordEvent;
@@ -19,6 +20,7 @@ type
     end;
   strict private
     FColumns: TDatabaseGridColumns;
+    FSearchPanel: TDatabaseGridSearchPanel;
     FServerDataSet: TDataSet;
     FServerParts: TDatabaseGridFilterParts;
     FState: TDatabaseGridFilterState;
@@ -26,9 +28,10 @@ type
     function GetColumnField(const ADataSet: TDataSet; const AColumn: TDatabaseGridColumn): TField;
     function GetDataSet: TDataSet;
     function GetFieldFilters: TArray<TDatabaseGridFieldFilter>;
-    function GetSearchFields: TArray<TField>;
+    function GetSearchFilter(const ADataSet: TDataSet; const AText: string): TDatabaseGridSearchFilter;
     function HasColumnFilters: Boolean;
     function HasOtherFilters(const ADataSet: TDataSet; const AColumn: TDatabaseGridColumn): Boolean;
+    function IsAlwaysVisible(const ADataSet: TDataSet): Boolean;
     function IsColumnFilterMatch(const ADataSet: TDataSet): Boolean;
     function IsSearchFilterMatch(const ADataSet: TDataSet): Boolean;
     procedure FilterRecord(ADataSet: TDataSet; var AAccept: Boolean);
@@ -39,13 +42,14 @@ type
   protected
     procedure Notification(AComponent: TComponent; AOperation: TOperation); override;
   public
-    constructor Create(const AColumns: TDatabaseGridColumns); reintroduce;
+    constructor Create(const AColumns: TDatabaseGridColumns; const ASearchPanel: TDatabaseGridSearchPanel); reintroduce;
     destructor Destroy; override;
     function Apply(const ADataSet: TDataSet; const AText: string; const ACanReopen: Boolean = True): Boolean;
     function HasLocalFilters(const ADataSet: TDataSet): Boolean;
     function NeedsReapply(const ADataSet: TDataSet): Boolean;
     procedure GetColumnValues(const ADataSet: TDataSet; const AColumn: TDatabaseGridColumn; const AValues: TStrings; const ALimit: Integer);
     procedure Remove;
+    procedure RemoveForApplication(const AText: string);
     property DataSet: TDataSet read GetDataSet;
     property Text: string read FState.Text;
   end;
@@ -53,13 +57,14 @@ type
 implementation
 
 uses
-  System.Generics.Collections, System.SysUtils, DatabaseGrid.FieldValues;
+  System.Generics.Collections, System.SysUtils, DatabaseGrid.FieldValues, DatabaseGrid.Types;
 
-constructor TDatabaseGridFilterController.Create(const AColumns: TDatabaseGridColumns);
+constructor TDatabaseGridFilterController.Create(const AColumns: TDatabaseGridColumns; const ASearchPanel: TDatabaseGridSearchPanel);
 begin
   inherited Create(nil);
 
   FColumns := AColumns;
+  FSearchPanel := ASearchPanel;
 end;
 
 destructor TDatabaseGridFilterController.Destroy;
@@ -109,13 +114,21 @@ begin
   end;
 end;
 
-function TDatabaseGridFilterController.GetSearchFields: TArray<TField>;
+function TDatabaseGridFilterController.GetSearchFilter(const ADataSet: TDataSet; const AText: string): TDatabaseGridSearchFilter;
 begin
-  Result := nil;
+  Result := Default(TDatabaseGridSearchFilter);
+  Result.NumbersFromStart := spoNumbersFromStart in FSearchPanel.Options;
+  Result.Text := AText;
+
+  if not FSearchPanel.AlwaysVisibleFieldName.IsEmpty then
+  begin
+    Result.AlwaysVisibleField := ADataSet.FindField(FSearchPanel.AlwaysVisibleFieldName);
+    Result.AlwaysVisibleValue := FSearchPanel.AlwaysVisibleValue;
+  end;
 
   for var LIndex := 0 to FColumns.Count - 1 do
-  if FColumns[LIndex].Visible and Assigned(FColumns[LIndex].Field) then
-    Result := Result + [FColumns[LIndex].Field];
+  if FColumns[LIndex].Visible and (coSearch in FColumns[LIndex].Options) and Assigned(FColumns[LIndex].Field) then
+    Result.Fields := Result.Fields + [FColumns[LIndex].Field];
 end;
 
 function TDatabaseGridFilterController.HasColumnFilters: Boolean;
@@ -161,6 +174,18 @@ begin
   Result := Assigned(LFeatures) and not LFeatures.IsFiltered(ADataSet);
 end;
 
+function TDatabaseGridFilterController.IsAlwaysVisible(const ADataSet: TDataSet): Boolean;
+var
+  LField: TField;
+begin
+  if FSearchPanel.AlwaysVisibleFieldName.IsEmpty then
+    Exit(False);
+
+  LField := ADataSet.FindField(FSearchPanel.AlwaysVisibleFieldName);
+
+  Result := Assigned(LField) and (LField.AsString = FSearchPanel.AlwaysVisibleValue);
+end;
+
 function TDatabaseGridFilterController.IsColumnFilterMatch(const ADataSet: TDataSet): Boolean;
 var
   LColumn: TDatabaseGridColumn;
@@ -186,13 +211,15 @@ function TDatabaseGridFilterController.IsSearchFilterMatch(const ADataSet: TData
 var
   LColumn: TDatabaseGridColumn;
   LField: TField;
+  LNumber: Extended;
+  LNumbersFromStart: Boolean;
   LText: string;
   LWordCount: Integer;
   LWordFound: TArray<Boolean>;
 begin
   LWordCount := Length(FState.Words);
 
-  if LWordCount = 0 then
+  if (LWordCount = 0) or IsAlwaysVisible(ADataSet) then
     Exit(True);
 
   SetLength(LWordFound, LWordCount);
@@ -201,7 +228,7 @@ begin
   begin
     LColumn := FColumns[LIndex];
 
-    if not LColumn.Visible then
+    if not LColumn.Visible or not (coSearch in LColumn.Options) then
       Continue;
 
     LField := GetColumnField(ADataSet, LColumn);
@@ -214,8 +241,12 @@ begin
     if LText.IsEmpty then
       Continue;
 
+    LNumbersFromStart := (spoNumbersFromStart in FSearchPanel.Options) and ((LField is TNumericField) or TryStrToFloat(LText, LNumber));
+
     for var LWordIndex := 0 to High(LWordFound) do
-    if not LWordFound[LWordIndex] and LText.Contains(FState.Words[LWordIndex]) then
+    if not LWordFound[LWordIndex] and
+      (if LNumbersFromStart and FState.NumberWords[LWordIndex] then LText.StartsWith(FState.Words[LWordIndex]) else
+      LText.Contains(FState.Words[LWordIndex])) then
     begin
       LWordFound[LWordIndex] := True;
 
@@ -235,6 +266,7 @@ var
   LFeatures: TDatabaseGridDataSetFeatures;
   LLocalColumnFilters: Boolean;
   LLocalText: string;
+  LNumber: Extended;
 begin
   if Assigned(FServerDataSet) and (FServerDataSet <> ADataSet) then
     RemoveServerFilter;
@@ -246,7 +278,7 @@ begin
 
   if Assigned(LFeatures) then
   begin
-    if not LFeatures.ApplyFilters(ADataSet, AText, GetSearchFields, GetFieldFilters, ACanReopen, LAppliedParts) then
+    if not LFeatures.ApplyFilters(ADataSet, GetSearchFilter(ADataSet, AText), GetFieldFilters, ACanReopen, LAppliedParts) then
       Exit(False);
 
     if fpSearch in LAppliedParts then
@@ -292,6 +324,11 @@ begin
     FState.LocalColumnFilters := LLocalColumnFilters;
     FState.Text := AText;
     FState.Words := AnsiUpperCase(LLocalText).Split([' '], TStringSplitOptions.ExcludeEmpty);
+
+    SetLength(FState.NumberWords, Length(FState.Words));
+
+    for var LIndex := 0 to High(FState.Words) do
+      FState.NumberWords[LIndex] := TryStrToFloat(FState.Words[LIndex], LNumber);
 
     ADataSet.Filtered := False;
     ADataSet.Filtered := True;
@@ -404,6 +441,13 @@ begin
   RemoveServerFilter;
 end;
 
+procedure TDatabaseGridFilterController.RemoveForApplication(const AText: string);
+begin
+  Remove;
+
+  FState.Text := AText;
+end;
+
 procedure TDatabaseGridFilterController.RemoveLocalFilter;
 var
   LDataSet: TDataSet;
@@ -458,7 +502,7 @@ begin
   LFeatures := FindDatabaseGridDataSetFeatures(LDataSet);
 
   if Assigned(LFeatures) then
-    LFeatures.ApplyFilters(LDataSet, '', nil, nil, True, LAppliedParts);
+    LFeatures.ApplyFilters(LDataSet, Default(TDatabaseGridSearchFilter), nil, True, LAppliedParts);
 end;
 
 procedure TDatabaseGridFilterController.SetServerDataSet(const AValue: TDataSet);

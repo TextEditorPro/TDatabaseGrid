@@ -26,6 +26,7 @@ type
   end;
 
   TDatabaseGridPaintState = record
+    BackgroundText: string;
     ClientRect: TRect;
     ColumnDropIndex: Integer;
     CurrentColumn: TDatabaseGridColumn;
@@ -110,6 +111,7 @@ type
     procedure FillRows(const ALeft, ARight: Integer; const ATop, ABottom: Single; const AColor: TAlphaColor);
     procedure FrameRectangle(const ARect: TRect; const AColor: TAlphaColor);
     procedure PaintArrow(const ACenter: TPoint; const ADirection: TDatabaseGridArrowDirection; const AColor: TAlphaColor);
+    procedure PaintBackgroundText;
     procedure PaintCell(const ARect: TRect; const AText: string; const AAlignment: TAlignment; const ABackground, AForeground,
       AHorizontalLine, AVerticalLine: TAlphaColor; const ARightIndent: Integer = 0; const ALeftIndent: Integer = 0;
       const ALastColumn: Boolean = False);
@@ -168,6 +170,11 @@ implementation
 uses
   System.Generics.Defaults, System.Math, System.SysUtils, {$IFDEF MSWINDOWS}FMX.Canvas.D2D, {$ENDIF}FMX.DatabaseGrid.Consts,
   FMX.DatabaseGrid.Glyphs, FMX.Types;
+
+const
+  BACKGROUND_TEXT_ANGLE = 30;
+  BACKGROUND_TEXT_FONT_SCALE = 3;
+  BACKGROUND_TEXT_OPACITY = 0.12;
 
 constructor TDatabaseGridPainter.Create(const AColors: TDatabaseGridColors; const ADataLink: TDatabaseGridDataLink;
   const AGroups: TDatabaseGridGroups; const AIndicator: TDatabaseGridIndicator; const ALayout: TDatabaseGridLayout;
@@ -499,6 +506,7 @@ begin
     end;
 
     PaintRows(LClipRect);
+    PaintBackgroundText;
     PaintDropLine;
     PaintColumnDropLine;
 
@@ -540,6 +548,60 @@ begin
   FCanvas.Fill.Kind := TBrushKind.Solid;
   FCanvas.Fill.Color := AColor;
   FCanvas.FillPolygon(LPolygon, 1);
+end;
+
+procedure TDatabaseGridPainter.PaintBackgroundText;
+var
+  LLeft, LTop: Single;
+  LMatrix, LRotation: TMatrix;
+  LRect: TRect;
+  LRise, LStepX, LStepY: Single;
+  LRow: Integer;
+  LSaveState: TCanvasSaveState;
+  LSize: TSizeF;
+begin
+  LRect := FLayout.DataRect;
+
+  if FState.BackgroundText.IsEmpty or LRect.IsEmpty then
+    Exit;
+
+  LSaveState := FCanvas.SaveState;
+  try
+    FCanvas.IntersectClipRect(TRectF.Create(LRect));
+    FCanvas.Font.Size := FCanvas.Font.Size * BACKGROUND_TEXT_FONT_SCALE;
+    FCanvas.Font.Style := [TFontStyle.fsBold];
+    FCanvas.Fill.Kind := TBrushKind.Solid;
+    FCanvas.Fill.Color := FColors.DataForeground;
+
+    LSize := TSizeF.Create(FCanvas.TextWidth(FState.BackgroundText), FCanvas.TextHeight(FState.BackgroundText));
+
+    LMatrix := FCanvas.Matrix;
+    LRotation := TMatrix.CreateRotation(-DegToRad(BACKGROUND_TEXT_ANGLE));
+    LRise := LSize.cx / 2;
+    LStepX := LSize.cx + 4 * LSize.cy;
+    LStepY := LRise + 2 * LSize.cy;
+    LRow := 0;
+    LTop := LRect.Top + LRise;
+
+    while LTop - LRise < LRect.Bottom do
+    begin
+      LLeft := LRect.Left + LSize.cy - (LRow mod 2) * (LStepX / 2);
+
+      while LLeft < LRect.Right do
+      begin
+        FCanvas.SetMatrix(LRotation * TMatrix.CreateTranslation(LLeft, LTop) * LMatrix);
+        FCanvas.FillText(TRectF.Create(0, 0, LSize.cx, LSize.cy), FState.BackgroundText, False, BACKGROUND_TEXT_OPACITY, [],
+          TTextAlign.Leading, TTextAlign.Leading);
+
+        LLeft := LLeft + LStepX;
+      end;
+
+      Inc(LRow);
+      LTop := LTop + LStepY;
+    end;
+  finally
+    FCanvas.RestoreState(LSaveState);
+  end;
 end;
 
 procedure TDatabaseGridPainter.PaintCell(const ARect: TRect; const AText: string; const AAlignment: TAlignment; const ABackground,
@@ -726,7 +788,8 @@ begin
   LTop := LCell.Rect.Top + (LCell.Rect.Height - 1 - FLayout.TextHeight) div 2;
   LClipRect := Rect(Max(LClipLeft, FLayout.DataLeft), LCell.Rect.Top, LClipRight, LCell.Rect.Bottom - 1);
 
-  if ADataRow and (Length(FState.SearchWords) > 0) and FindSearchMatches(LCell.Params.Text, LMatches) then
+  if ADataRow and (Length(FState.SearchWords) > 0) and (coSearch in LCell.Column.Options) and
+    FindSearchMatches(LCell.Params.Text, LMatches) then
     PaintHighlightedText(LClipRect, LLeft, LTop, LCell.Params.Text, LMatches, LCell.Params.FontColor)
   else
     PaintText(SnapRect(LClipRect), LLeft, LTop, LCell.Params.Text, LCell.Params.FontColor);
@@ -1877,10 +1940,13 @@ begin
     if (APlainRow or AShowCurrentCell) and Assigned(FState.IsReadOnlyColumn) and FState.IsReadOnlyColumn(LColumn) then
     begin
       if APlainRow then
-        FCells[LIndex].Params.Background := FColors.ReadOnlyBackground;
+        FCells[LIndex].Params.Background := if LColumn.Color <> TAlphaColors.Null then LColumn.Color else FColors.ReadOnlyBackground;
 
       FCells[LIndex].Params.FontColor := FColors.ReadOnlyForeground;
-    end;
+    end
+    else
+    if APlainRow and (LColumn.Color <> TAlphaColors.Null) then
+      FCells[LIndex].Params.Background := LColumn.Color;
 
     FCells[LIndex].State := LCellState;
 

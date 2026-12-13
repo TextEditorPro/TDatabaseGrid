@@ -157,6 +157,7 @@
         <DCCReference Include="..\Source\DatabaseGrid.Painter.pas"/>
         <DCCReference Include="..\Source\DatabaseGrid.PopupForm.pas"/>
         <DCCReference Include="..\Source\DatabaseGrid.RowPanel.pas"/>
+        <DCCReference Include="..\Source\DatabaseGrid.SavedLayout.pas"/>
         <DCCReference Include="..\Source\DatabaseGrid.SearchPanel.pas"/>
         <DCCReference Include="..\Source\DatabaseGrid.SearchPanel.Controls.pas"/>
         <DCCReference Include="..\Source\DatabaseGrid.SelectedRows.pas"/>
