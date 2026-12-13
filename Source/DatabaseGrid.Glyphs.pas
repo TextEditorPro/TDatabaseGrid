@@ -203,6 +203,32 @@ var
     LGraphics.FillPolygon(LBrush, PGPPointF(@LArrow[0]), Length(LArrow));
   end;
 
+  procedure PaintRowPanelBox(const AExpanded: Boolean);
+  var
+    LBoxLeft, LBoxSize, LBoxTop, LGap, LLineLength, LMiddle, LThickness: Integer;
+  begin
+    LThickness := Max(1, LSize div 16);
+    LBoxSize := LSize * 11 div 16;
+
+    if Odd(LBoxSize - LThickness) then
+      Inc(LBoxSize);
+
+    LBoxLeft := LLeft + (LSize - LBoxSize) div 2;
+    LBoxTop := LTop + (LSize - LBoxSize) div 2;
+    LGap := Max(1, (LBoxSize - 2 * LThickness) div 5);
+    LLineLength := LBoxSize - 2 * (LThickness + LGap);
+    LMiddle := (LBoxSize - LThickness) div 2;
+
+    LGraphics.FillRectangle(LBrush, LBoxLeft, LBoxTop, LBoxSize, LThickness);
+    LGraphics.FillRectangle(LBrush, LBoxLeft, LBoxTop + LBoxSize - LThickness, LBoxSize, LThickness);
+    LGraphics.FillRectangle(LBrush, LBoxLeft, LBoxTop + LThickness, LThickness, LBoxSize - 2 * LThickness);
+    LGraphics.FillRectangle(LBrush, LBoxLeft + LBoxSize - LThickness, LBoxTop + LThickness, LThickness, LBoxSize - 2 * LThickness);
+    LGraphics.FillRectangle(LBrush, LBoxLeft + LThickness + LGap, LBoxTop + LMiddle, LLineLength, LThickness);
+
+    if not AExpanded then
+      LGraphics.FillRectangle(LBrush, LBoxLeft + LMiddle, LBoxTop + LThickness + LGap, LThickness, LLineLength);
+  end;
+
 begin
   LSize := Min(ARect.Width, ARect.Height);
 
@@ -229,7 +255,7 @@ begin
     case AGlyph of
       glClear:
         PaintClear;
-      glDropDown, glGroupExpanded:
+      glDropDown, glGroupExpanded, glRowPanelChevronCollapsed:
         PaintDropDown;
       glEditRow:
         PaintEditRow;
@@ -245,6 +271,12 @@ begin
         PaintMouseScroll;
       glRefresh:
         PaintRefresh;
+      glRowPanelBoxCollapsed:
+        PaintRowPanelBox(False);
+      glRowPanelBoxExpanded:
+        PaintRowPanelBox(True);
+      glRowPanelChevronExpanded:
+        PaintChevron(3, 10.5, 8, 5.5, 13, 10.5);
       glSortAscending:
         PaintSort(True);
       glSortDescending:

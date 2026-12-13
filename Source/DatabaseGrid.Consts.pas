@@ -84,6 +84,9 @@ type
     Height = 120;
     IndicatorOptions = [ioShowRowIndicator];
     Options = [dgoAlwaysShowSelection, dgoSortMarking, dgoShowHints, dgoColumnMove, dgoColumnResize];
+    RowPanelHeight = 120;
+    RowPanelOptions = [rpoParentPopupMenu];
+    RowPanelSign = rpsPlusMinus;
     SearchPanelFilterDelay = 300;
     SearchPanelItemWidth = 100;
     SearchPanelOptions = [spoShowRefreshButton];
@@ -135,6 +138,9 @@ type
     MouseScrollIndicator = 28;
     RowIndicatorWidth = 12;
     RowPadding = 2;
+    RowPanelGripWidth = 24;
+    RowPanelSignWidth = 18;
+    RowPanelSizingBarHeight = 8;
     SearchPanelControlPadding = 4;
     SearchPanelPadding = 3;
     SearchPanelSpacing = 4;

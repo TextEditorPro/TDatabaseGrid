@@ -126,8 +126,7 @@ object FrameDataGrouping: TFrameDataGrouping
     OnGroupExpandedChange = DatabaseGridGroupExpandedChange
     OnScroll = DatabaseGridScroll
     OnZoomChange = DatabaseGridZoomChange
-    Options = [dgoAlwaysShowSelection, dgoAutoFitColumns, dgoColumnResize, dgoExtendVerticalLines, dgoShowHints, dgoSortMarking]
-    Position.Y = 33.000000000000000000
+    Options = [dgoAlwaysShowSelection, dgoAutoFitColumns, dgoColumnMove, dgoColumnResize, dgoExtendVerticalLines, dgoShowHints, dgoSortMarking]
     SearchPanel.Options = [spoFilterOnTyping, spoHighlightMatches]
     SearchPanel.Visible = True
     Size.Width = 900.000000000000000000
@@ -154,36 +153,36 @@ object FrameDataGrouping: TFrameDataGrouping
     object SpeedButtonZoomOut: TSpeedButton
       Align = Right
       Hint = 'Zoom out (Ctrl+Minus or Ctrl+mouse wheel)'
-      ParentShowHint = False
       Position.X = 808.000000000000000000
-      ShowHint = True
       Size.Width = 24.000000000000000000
       Size.Height = 24.000000000000000000
       Size.PlatformDefault = False
+      ParentShowHint = False
+      ShowHint = True
       Text = #8722
       OnClick = SpeedButtonZoomOutClick
     end
     object SpeedButtonZoomReset: TSpeedButton
       Align = Right
       Hint = 'Reset the zoom (Ctrl+0)'
-      ParentShowHint = False
       Position.X = 832.000000000000000000
-      ShowHint = True
       Size.Width = 44.000000000000000000
       Size.Height = 24.000000000000000000
       Size.PlatformDefault = False
+      ParentShowHint = False
+      ShowHint = True
       Text = '100 %'
       OnClick = SpeedButtonZoomResetClick
     end
     object SpeedButtonZoomIn: TSpeedButton
       Align = Right
       Hint = 'Zoom in (Ctrl+Plus or Ctrl+mouse wheel)'
-      ParentShowHint = False
       Position.X = 876.000000000000000000
-      ShowHint = True
       Size.Width = 24.000000000000000000
       Size.Height = 24.000000000000000000
       Size.PlatformDefault = False
+      ParentShowHint = False
+      ShowHint = True
       Text = '+'
       OnClick = SpeedButtonZoomInClick
     end

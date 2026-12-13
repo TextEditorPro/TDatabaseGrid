@@ -197,6 +197,39 @@ var
       PointAt(LBaseX + HEAD_LENGTH * LDirectionX, LBaseY + HEAD_LENGTH * LDirectionY)]);
   end;
 
+  procedure PaintRowPanelBox(const AExpanded: Boolean);
+  var
+    LBoxLeft, LBoxSize, LBoxTop, LGap, LLineLength, LMiddle, LThickness: Integer;
+
+    procedure FillBar(const ALeft, ATop, AWidth, AHeight: Integer);
+    begin
+      ACanvas.FillRect(TRectF.Create(LBoxLeft + ALeft, LBoxTop + ATop, LBoxLeft + ALeft + AWidth, LBoxTop + ATop + AHeight), 0, 0, [],
+        AOpacity);
+    end;
+
+  begin
+    LThickness := Max(1, Trunc(LSize / 16));
+    LBoxSize := Trunc(LSize * 11 / 16);
+
+    if Odd(LBoxSize - LThickness) then
+      Inc(LBoxSize);
+
+    LBoxLeft := Floor(LLeft + (LSize - LBoxSize) / 2);
+    LBoxTop := Floor(LTop + (LSize - LBoxSize) / 2);
+    LGap := Max(1, (LBoxSize - 2 * LThickness) div 5);
+    LLineLength := LBoxSize - 2 * (LThickness + LGap);
+    LMiddle := (LBoxSize - LThickness) div 2;
+
+    FillBar(0, 0, LBoxSize, LThickness);
+    FillBar(0, LBoxSize - LThickness, LBoxSize, LThickness);
+    FillBar(0, LThickness, LThickness, LBoxSize - 2 * LThickness);
+    FillBar(LBoxSize - LThickness, LThickness, LThickness, LBoxSize - 2 * LThickness);
+    FillBar(LThickness + LGap, LMiddle, LLineLength, LThickness);
+
+    if not AExpanded then
+      FillBar(LMiddle, LThickness + LGap, LThickness, LLineLength);
+  end;
+
 begin
   LSize := Min(ARect.Width, ARect.Height);
 
@@ -221,7 +254,7 @@ begin
     case AGlyph of
       glClear:
         PaintClear;
-      glDropDown, glGroupExpanded:
+      glDropDown, glGroupExpanded, glRowPanelChevronCollapsed:
         PaintDropDown;
       glEditRow:
         PaintEditRow;
@@ -237,6 +270,12 @@ begin
         PaintMouseScroll;
       glRefresh:
         PaintRefresh;
+      glRowPanelBoxCollapsed:
+        PaintRowPanelBox(False);
+      glRowPanelBoxExpanded:
+        PaintRowPanelBox(True);
+      glRowPanelChevronExpanded:
+        PaintChevron(3, 10.5, 8, 5.5, 13, 10.5);
       glSortAscending:
         PaintSort(True);
       glSortDescending:

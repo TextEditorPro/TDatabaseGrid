@@ -98,11 +98,14 @@ object FrameCustomers: TFrameCustomers
     OnDrawColumnCell = DatabaseGridDrawColumnCell
     OnIndicatorTitleMenuPopup = DatabaseGridIndicatorTitleMenuPopup
     OnRefresh = DatabaseGridRefresh
+    OnRowPanelExpanding = DatabaseGridRowPanelExpanding
     OnScroll = DatabaseGridScroll
     OnSelectionChanged = DatabaseGridSelectionChanged
     OnZoomChange = DatabaseGridZoomChange
-    Options = [dgoAlwaysShowSelection, dgoAutoFitColumns, dgoColumnResize, dgoEditing, dgoExtendVerticalLines, dgoFadeExtendedLines, dgoMiddleClickAutoscroll, dgoMultiSelect, dgoShowHints, dgoSortMarking, dgoTextOverflow]
+    Options = [dgoAlwaysShowSelection, dgoAutoFitColumns, dgoColumnMove, dgoColumnResize, dgoEditing, dgoExtendVerticalLines, dgoFadeExtendedLines, dgoMiddleClickAutoscroll, dgoMultiSelect, dgoShowHints, dgoSortMarking, dgoTextOverflow]
     ParentShowHint = False
+    RowPanel.Height = 170
+    RowPanel.Options = [rpoParentPopupMenu, rpoResize]
     SearchPanel.Items = <
       item
         ItemIndex = 0
@@ -123,6 +126,57 @@ object FrameCustomers: TFrameCustomers
     TabOrder = 0
     Title.Images = StatusImageList
     Title.VerticalLines = False
+    object RowPanelControl: TDatabaseGridRowPanelControl
+      object DatabaseGridOrders: TDatabaseGrid
+        Left = 0
+        Top = 0
+        Width = 0
+        Height = 0
+        Align = alClient
+        Columns = <
+          item
+            Alignment = taRightJustify
+            FieldName = 'ORDERNO'
+            Options = [coReadOnly]
+            Title.Alignment = taRightJustify
+            Title.Caption = 'Order'
+            Width = 90
+          end
+          item
+            Alignment = taCenter
+            FieldName = 'ORDERDATE'
+            Title.Alignment = taCenter
+            Title.Caption = 'Date'
+          end
+          item
+            FieldName = 'PRODUCT'
+            Title.Caption = 'Product'
+            Width = 220
+          end
+          item
+            Alignment = taRightJustify
+            FieldName = 'QUANTITY'
+            Title.Alignment = taRightJustify
+            Title.Caption = 'Quantity'
+            Width = 80
+          end
+          item
+            Alignment = taRightJustify
+            FieldName = 'TOTAL'
+            Footer.Alignment = taRightJustify
+            Footer.ValueType = fvSum
+            Title.Alignment = taRightJustify
+            Title.Caption = 'Total'
+            Width = 110
+          end>
+        DataSource = OrdersDataSource
+        Footer.VerticalLines = False
+        Footer.Visible = True
+        Options = [dgoAlwaysShowSelection, dgoAutoFitColumns, dgoColumnMove, dgoColumnResize, dgoExtendVerticalLines, dgoFadeExtendedLines, dgoMiddleClickAutoscroll, dgoShowHints, dgoSortMarking, dgoTextOverflow]
+        TabOrder = 0
+        Title.VerticalLines = False
+      end
+    end
   end
   object StatusPanel: TPanel
     Left = 0
@@ -176,8 +230,36 @@ object FrameCustomers: TFrameCustomers
   end
   object DataSource: TDataSource
     DataSet = ClientDataSet
+    OnDataChange = DataSourceDataChange
     Left = 440
     Top = 280
+  end
+  object OrdersDataSource: TDataSource
+    DataSet = OrdersDataSet
+    Left = 544
+    Top = 280
+  end
+  object OrdersDataSet: TClientDataSet
+    Aggregates = <>
+    Params = <>
+    Left = 544
+    Top = 216
+    object OrdersDataSetORDERNO: TIntegerField
+      FieldName = 'ORDERNO'
+    end
+    object OrdersDataSetORDERDATE: TDateField
+      FieldName = 'ORDERDATE'
+    end
+    object OrdersDataSetPRODUCT: TStringField
+      FieldName = 'PRODUCT'
+      Size = 40
+    end
+    object OrdersDataSetQUANTITY: TIntegerField
+      FieldName = 'QUANTITY'
+    end
+    object OrdersDataSetTOTAL: TCurrencyField
+      FieldName = 'TOTAL'
+    end
   end
   object ClientDataSet: TClientDataSet
     Aggregates = <>

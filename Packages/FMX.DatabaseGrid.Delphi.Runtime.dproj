@@ -155,6 +155,7 @@
         <DCCReference Include="..\Source\FMX\FMX.DatabaseGrid.ListDataSet.pas"/>
         <DCCReference Include="..\Source\FMX\FMX.DatabaseGrid.Painter.pas"/>
         <DCCReference Include="..\Source\FMX\FMX.DatabaseGrid.PopupForm.pas"/>
+        <DCCReference Include="..\Source\FMX\FMX.DatabaseGrid.RowPanel.pas"/>
         <DCCReference Include="..\Source\FMX\FMX.DatabaseGrid.SearchPanel.pas"/>
         <DCCReference Include="..\Source\FMX\FMX.DatabaseGrid.SearchPanel.Controls.pas"/>
         <DCCReference Include="..\Source\FMX\FMX.DatabaseGrid.SelectedRows.pas"/>

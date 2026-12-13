@@ -65,6 +65,7 @@ type
     FOnChange: TNotifyEvent;
     FReadOnlyBackground: TColor;
     FReadOnlyForeground: TColor;
+    FRowPanelBackground: TColor;
     FSearchMatchBackground: TColor;
     FSearchMatchForeground: TColor;
     FSearchPanelBackground: TColor;
@@ -122,6 +123,7 @@ type
     procedure SetIndicatorLine(const AValue: TColor);
     procedure SetReadOnlyBackground(const AValue: TColor);
     procedure SetReadOnlyForeground(const AValue: TColor);
+    procedure SetRowPanelBackground(const AValue: TColor);
     procedure SetSearchMatchBackground(const AValue: TColor);
     procedure SetSearchMatchForeground(const AValue: TColor);
     procedure SetSearchPanelBackground(const AValue: TColor);
@@ -184,6 +186,7 @@ type
     property IndicatorLine: TColor read FIndicatorLine write SetIndicatorLine default TColors.SysBtnFace;
     property ReadOnlyBackground: TColor read FReadOnlyBackground write SetReadOnlyBackground default TDatabaseGridColor.ReadOnlyBackground;
     property ReadOnlyForeground: TColor read FReadOnlyForeground write SetReadOnlyForeground default TColors.SysGrayText;
+    property RowPanelBackground: TColor read FRowPanelBackground write SetRowPanelBackground default TColors.SysBtnFace;
     property SearchMatchBackground: TColor read FSearchMatchBackground write SetSearchMatchBackground default TDatabaseGridColor.SearchMatchBackground;
     property SearchMatchForeground: TColor read FSearchMatchForeground write SetSearchMatchForeground default TColors.SysWindowText;
     property SearchPanelBackground: TColor read FSearchPanelBackground write SetSearchPanelBackground default TColors.SysBtnFace;
@@ -272,6 +275,7 @@ begin
     Self.FIndicatorLine := FIndicatorLine;
     Self.FReadOnlyBackground := FReadOnlyBackground;
     Self.FReadOnlyForeground := FReadOnlyForeground;
+    Self.FRowPanelBackground := FRowPanelBackground;
     Self.FSearchMatchBackground := FSearchMatchBackground;
     Self.FSearchMatchForeground := FSearchMatchForeground;
     Self.FSearchPanelBackground := FSearchPanelBackground;
@@ -353,6 +357,7 @@ begin
     FIndicatorLine := Mapped(ASource.FIndicatorLine, LDefaults.FIndicatorLine, ABaseColors.GridLine);
     FReadOnlyBackground := Mapped(ASource.FReadOnlyBackground, LDefaults.FReadOnlyBackground, BlendDatabaseGridColor(ABaseColors.Grid, ABaseColors.HeaderBackground, 50));
     FReadOnlyForeground := Mapped(ASource.FReadOnlyForeground, LDefaults.FReadOnlyForeground, ABaseColors.GrayText);
+    FRowPanelBackground := Mapped(ASource.FRowPanelBackground, LDefaults.FRowPanelBackground, ABaseColors.HeaderBackground);
     FSearchMatchBackground := ASource.FSearchMatchBackground;
     FSearchMatchForeground := ASource.FSearchMatchForeground;
     FSearchPanelBackground := Mapped(ASource.FSearchPanelBackground, LDefaults.FSearchPanelBackground, ABaseColors.Grid);
@@ -493,6 +498,7 @@ begin
   FIndicatorLine := TColors.SysBtnFace;
   FReadOnlyBackground := TDatabaseGridColor.ReadOnlyBackground;
   FReadOnlyForeground := TColors.SysGrayText;
+  FRowPanelBackground := TColors.SysBtnFace;
   FSearchMatchBackground := TDatabaseGridColor.SearchMatchBackground;
   FSearchMatchForeground := TColors.SysWindowText;
   FSearchPanelBackground := TColors.SysBtnFace;
@@ -679,6 +685,11 @@ end;
 procedure TDatabaseGridColors.SetReadOnlyForeground(const AValue: TColor);
 begin
   SetColor(FReadOnlyForeground, AValue);
+end;
+
+procedure TDatabaseGridColors.SetRowPanelBackground(const AValue: TColor);
+begin
+  SetColor(FRowPanelBackground, AValue);
 end;
 
 procedure TDatabaseGridColors.SetSearchMatchBackground(const AValue: TColor);

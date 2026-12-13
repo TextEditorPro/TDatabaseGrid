@@ -25,8 +25,6 @@ type
     TitleTopLine: TAlphaColor;
   end;
 
-  { The FMX counterpart of the Windows system colors, read from the style of the scene a control is on. CustomStyle is False
-    when the style gives the same colors as the built-in defaults; nothing is mapped then. }
   TDatabaseGridSystemColors = record
     Border: TAlphaColor;
     ButtonFace: TAlphaColor;
@@ -73,6 +71,7 @@ type
     FOnChange: TNotifyEvent;
     FReadOnlyBackground: TAlphaColor;
     FReadOnlyForeground: TAlphaColor;
+    FRowPanelBackground: TAlphaColor;
     FSearchMatchBackground: TAlphaColor;
     FSearchMatchForeground: TAlphaColor;
     FSearchPanelBackground: TAlphaColor;
@@ -128,6 +127,7 @@ type
     procedure SetIndicatorLine(const AValue: TAlphaColor);
     procedure SetReadOnlyBackground(const AValue: TAlphaColor);
     procedure SetReadOnlyForeground(const AValue: TAlphaColor);
+    procedure SetRowPanelBackground(const AValue: TAlphaColor);
     procedure SetSearchMatchBackground(const AValue: TAlphaColor);
     procedure SetSearchMatchForeground(const AValue: TAlphaColor);
     procedure SetSearchPanelBackground(const AValue: TAlphaColor);
@@ -187,6 +187,7 @@ type
     property IndicatorLine: TAlphaColor read FIndicatorLine write SetIndicatorLine default TDatabaseGridColor.ButtonFace;
     property ReadOnlyBackground: TAlphaColor read FReadOnlyBackground write SetReadOnlyBackground default TDatabaseGridColor.ReadOnlyBackground;
     property ReadOnlyForeground: TAlphaColor read FReadOnlyForeground write SetReadOnlyForeground default TDatabaseGridColor.GrayText;
+    property RowPanelBackground: TAlphaColor read FRowPanelBackground write SetRowPanelBackground default TDatabaseGridColor.ButtonFace;
     property SearchMatchBackground: TAlphaColor read FSearchMatchBackground write SetSearchMatchBackground default TDatabaseGridColor.SearchMatchBackground;
     property SearchMatchForeground: TAlphaColor read FSearchMatchForeground write SetSearchMatchForeground default TAlphaColors.Black;
     property SearchPanelBackground: TAlphaColor read FSearchPanelBackground write SetSearchPanelBackground default TDatabaseGridColor.ButtonFace;
@@ -284,8 +285,6 @@ begin
     Abs(TAlphaColorRec(AColor).B - TAlphaColorRec(AOtherColor).B) <= SIMILAR_COLOR_DISTANCE;
 end;
 
-{ Style colors can be translucent because the style draws them over its own background (a selection, for instance); the grid
-  needs the plain color. Bitmap based style objects have no color to read and are skipped. }
 function TryGetSolidColor(const AObject: TFmxObject; out AColor: TAlphaColor): Boolean;
 begin
   AColor := TAlphaColors.Null;
@@ -324,8 +323,6 @@ begin
     TAlphaColorRec(AColor).A := High(Byte);
 end;
 
-{ Most styles draw the frame of a grid from a bitmap. The frame color is then the first opaque pixel on the left edge of the
-  bitmap's source rectangle; pixels before it are the transparent margin of a shadow or a glow. }
 function TryGetFrameColor(const AStyle, AObject: TFmxObject; out AColor: TAlphaColor): Boolean;
 var
   LBitmapItem: TCustomBitmapItem;
@@ -440,7 +437,6 @@ begin
   if not (LHasButtonFace or LHasButtonText or LHasWindow or LHasWindowText) then
     Exit(LDefaults);
 
-  { A style does not always give every color, so the missing ones follow the ones that were found instead of staying light. }
   if not LHasButtonFace then
   begin
     if LHasWindow then
@@ -544,6 +540,7 @@ begin
     Self.FIndicatorLine := FIndicatorLine;
     Self.FReadOnlyBackground := FReadOnlyBackground;
     Self.FReadOnlyForeground := FReadOnlyForeground;
+    Self.FRowPanelBackground := FRowPanelBackground;
     Self.FSearchMatchBackground := FSearchMatchBackground;
     Self.FSearchMatchForeground := FSearchMatchForeground;
     Self.FSearchPanelBackground := FSearchPanelBackground;
@@ -621,6 +618,7 @@ begin
     FReadOnlyBackground := Mapped(ASource.FReadOnlyBackground, LDefaults.FReadOnlyBackground,
       BlendDatabaseGridColor(ABaseColors.Grid, ABaseColors.HeaderBackground, 50));
     FReadOnlyForeground := Mapped(ASource.FReadOnlyForeground, LDefaults.FReadOnlyForeground, ABaseColors.GrayText);
+    FRowPanelBackground := Mapped(ASource.FRowPanelBackground, LDefaults.FRowPanelBackground, ABaseColors.HeaderBackground);
     FSearchMatchBackground := ASource.FSearchMatchBackground;
     FSearchMatchForeground := ASource.FSearchMatchForeground;
     FSearchPanelBackground := Mapped(ASource.FSearchPanelBackground, LDefaults.FSearchPanelBackground, ABaseColors.Grid);
@@ -680,7 +678,6 @@ begin
   LBaseColors.GridLine := LSystemColors.GridLine;
   LBaseColors.HeaderForeground := LSystemColors.ButtonText;
 
-  { Some styles use one color for the form and the grid; the titles, footer and group rows would then melt into the data. }
   if IsSimilarColor(LSystemColors.ButtonFace, LSystemColors.Window) then
     LBaseColors.HeaderBackground := BlendDatabaseGridColor(LSystemColors.ButtonFace, LSystemColors.ButtonText, 12)
   else
@@ -728,6 +725,7 @@ begin
   FIndicatorLine := TDatabaseGridColor.ButtonFace;
   FReadOnlyBackground := TDatabaseGridColor.ReadOnlyBackground;
   FReadOnlyForeground := TDatabaseGridColor.GrayText;
+  FRowPanelBackground := TDatabaseGridColor.ButtonFace;
   FSearchMatchBackground := TDatabaseGridColor.SearchMatchBackground;
   FSearchMatchForeground := TAlphaColors.Black;
   FSearchPanelBackground := TDatabaseGridColor.ButtonFace;
@@ -914,6 +912,11 @@ end;
 procedure TDatabaseGridColors.SetReadOnlyForeground(const AValue: TAlphaColor);
 begin
   SetColor(FReadOnlyForeground, AValue);
+end;
+
+procedure TDatabaseGridColors.SetRowPanelBackground(const AValue: TAlphaColor);
+begin
+  SetColor(FRowPanelBackground, AValue);
 end;
 
 procedure TDatabaseGridColors.SetSearchMatchBackground(const AValue: TAlphaColor);

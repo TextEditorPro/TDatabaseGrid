@@ -192,7 +192,6 @@ var
 begin
   inherited Create(AOwner);
 
-  { Null = the color of the active style, resolved when painting. }
   FBorderColor := TAlphaColors.Null;
   FColor := TAlphaColors.Null;
   FFont := TFont.Create;

@@ -130,7 +130,7 @@ object FrameDataGrouping: TFrameDataGrouping
     OnGroupExpandedChange = DatabaseGridGroupExpandedChange
     OnScroll = DatabaseGridScroll
     OnZoomChange = DatabaseGridZoomChange
-    Options = [dgoAlwaysShowSelection, dgoAutoFitColumns, dgoColumnResize, dgoExtendVerticalLines, dgoShowHints, dgoSortMarking]
+    Options = [dgoAlwaysShowSelection, dgoAutoFitColumns, dgoColumnMove, dgoColumnResize, dgoExtendVerticalLines, dgoShowHints, dgoSortMarking]
     SearchPanel.Options = [spoFilterOnTyping, spoHighlightMatches]
     SearchPanel.Visible = True
     TabOrder = 1

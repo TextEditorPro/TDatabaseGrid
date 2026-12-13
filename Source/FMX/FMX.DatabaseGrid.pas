@@ -7,9 +7,9 @@ uses
   FMX.DatabaseGrid.Border, FMX.DatabaseGrid.Colors, FMX.DatabaseGrid.ColumnFilter, FMX.DatabaseGrid.ColumnFilter.Popup,
   FMX.DatabaseGrid.Columns, FMX.DatabaseGrid.Consts, FMX.DatabaseGrid.DataGrouping, FMX.DatabaseGrid.DataLink, FMX.DatabaseGrid.Editor,
   FMX.DatabaseGrid.Editor.Popups, FMX.DatabaseGrid.FilterController, FMX.DatabaseGrid.Footer, FMX.DatabaseGrid.FooterCalculator,
-  FMX.DatabaseGrid.Groups, FMX.DatabaseGrid.Indicator, FMX.DatabaseGrid.Layout, FMX.DatabaseGrid.Painter, FMX.DatabaseGrid.SearchPanel,
-  FMX.DatabaseGrid.SearchPanel.Controls, FMX.DatabaseGrid.SelectedRows, FMX.DatabaseGrid.Title, FMX.DatabaseGrid.Types, FMX.Graphics,
-  FMX.Menus, FMX.StdCtrls, FMX.Types;
+  FMX.DatabaseGrid.Groups, FMX.DatabaseGrid.Indicator, FMX.DatabaseGrid.Layout, FMX.DatabaseGrid.Painter, FMX.DatabaseGrid.RowPanel,
+  FMX.DatabaseGrid.SearchPanel, FMX.DatabaseGrid.SearchPanel.Controls, FMX.DatabaseGrid.SelectedRows, FMX.DatabaseGrid.Title,
+  FMX.DatabaseGrid.Types, FMX.Graphics, FMX.Menus, FMX.StdCtrls, FMX.Types;
 
 type
   TDatabaseGridCellHintEvent = procedure(ASender: TObject; const AColumn: TDatabaseGridColumn; var AHint: string) of object;
@@ -64,6 +64,9 @@ type
       ResizeOrigin: Integer;
       ResizeWidth: Integer;
       Resizing: Boolean;
+      RowPanelHeight: Integer;
+      RowPanelSizing: Boolean;
+      RowPanelSizingBarHot: Boolean;
       ScrollDelta: TPoint;
       Scrolling: Boolean;
       ScrollingPoint: TPoint;
@@ -127,6 +130,9 @@ type
     FOnJumpToColumn: TDatabaseGridJumpToColumnEvent;
     FOnMoveRecord: TDatabaseGridMoveRecordEvent;
     FOnRefresh: TNotifyEvent;
+    FOnRowPanelAvailable: TDatabaseGridRowPanelAvailableEvent;
+    FOnRowPanelCollapsing: TDatabaseGridRowPanelQueryEvent;
+    FOnRowPanelExpanding: TDatabaseGridRowPanelQueryEvent;
     FOnScroll: TNotifyEvent;
     FOnSearchFilter: TNotifyEvent;
     FOnSelectionChanged: TNotifyEvent;
@@ -141,6 +147,8 @@ type
     FRangeAnchor: TBookmark;
     FRangeAnchorColumn: TDatabaseGridColumn;
     FReadOnly: Boolean;
+    FRowPanel: TDatabaseGridRowPanel;
+    FRowPanelShown: Boolean;
     FScrollHelper: TDatabaseGridScrollHelper;
     FSearchPanel: TDatabaseGridSearchPanel;
     FSearchPanelControls: TDatabaseGridSearchPanelControls;
@@ -170,6 +178,7 @@ type
     function GetClientHeight: Integer;
     function GetClientRect: TRect;
     function GetClientWidth: Integer;
+    function GetColumnIndent(const AColumn: TDatabaseGridColumn): Integer;
     function GetCurrentCellRect: TRect;
     function GetCurrentColumn: TDatabaseGridColumn;
     function GetCurrentRow: Integer;
@@ -194,6 +203,9 @@ type
     function GetRowCount: Integer;
     function GetRowHeight(const ARow: Integer): Integer;
     function GetRowOffset: Integer;
+    function GetRowPanelControlRect: TRect;
+    function GetRowPanelHeight: Integer;
+    function GetRowPanelSizingBarHeight: Integer;
     function GetRowRecord(const ARow: Integer): Integer;
     function GetRowTop(const ARow: Integer): Integer;
     function GetSceneScale: Single;
@@ -204,7 +216,10 @@ type
     function GetVisibleRowCount: Integer;
     function HandleDesignMouseDown(const AButton: TMouseButton; const AX, AY: Integer): Boolean;
     function HandleEditingKey(const AKey: Word; const AShift: TShiftState): Boolean;
+    function HandleRowPanelCharacter(const ACharacter: Char): Boolean;
+    function HandleRowPanelKey(const AKey: Word; const AShift: TShiftState): Boolean;
     function HasEditButton(const AColumn: TDatabaseGridColumn; out AGlyph: TDatabaseGridGlyph): Boolean;
+    function HasMixedRowHeights: Boolean;
     function IsAutoFitColumn(const AColumn: TDatabaseGridColumn): Boolean;
     function IsCellMode: Boolean;
     function IsCheckBoxAt(const AColumn: TDatabaseGridColumn; const ALeft, AX, AY: Integer): Boolean;
@@ -215,6 +230,10 @@ type
     function IsInlineEditor(const AColumn: TDatabaseGridColumn): Boolean;
     function IsReadOnlyColumn(const AColumn: TDatabaseGridColumn): Boolean;
     function IsRecordRow: Boolean;
+    function IsRowPanelAreaAt(const AX, AY: Integer): Boolean;
+    function IsRowPanelAvailable: Boolean;
+    function IsRowPanelSignAt(const AX, AY: Integer): Boolean;
+    function IsRowPanelSizingBarAt(const AX, AY: Integer): Boolean;
     function IsRowSelected(const ARow: Integer): Boolean;
     function MeasureTitleWidth(const ACanvas: TCanvas; const AColumn: TDatabaseGridColumn): Integer;
     function MoveRowBy(const ADistance: Integer): Boolean;
@@ -301,6 +320,10 @@ type
     procedure PressEditButton;
     procedure PropertiesChanged(ASender: TObject);
     procedure ResizeColumn(const AColumn: TDatabaseGridColumn; const AWidth: Integer);
+    procedure RowPanelChanged(ASender: TObject);
+    procedure RowPanelControlReturnFocus(ASender: TObject);
+    procedure RowPanelExpandedChange(ASender: TObject);
+    procedure RowPanelExpandedChanging(ASender: TObject; const AExpanded: Boolean; var AAllow: Boolean);
     procedure ScrollColumnIntoView(const AColumn: TDatabaseGridColumn);
     procedure ScrollCurrentRowIntoView;
     procedure ScrollToRow(const ARow: Integer);
@@ -330,6 +353,8 @@ type
     procedure SetIndicator(const AValue: TDatabaseGridIndicator);
     procedure SetOptions(const AValue: TDatabaseGridOptions);
     procedure SetReadOnly(const AValue: Boolean);
+    procedure SetRowPanel(const AValue: TDatabaseGridRowPanel);
+    procedure SetRowPanelSizingBarHot(const AValue: Boolean);
     procedure SetScrollBar(const AScrollBar: TScrollBar; const ARange, APage, APosition: Integer);
     procedure SetSearchPanel(const AValue: TDatabaseGridSearchPanel);
     procedure SetTitle(const AValue: TDatabaseGridTitle);
@@ -342,6 +367,7 @@ type
     procedure StartColumnMove(const AX, AY: Integer);
     procedure StartMouseScrolling(const AX, AY: Integer);
     procedure StopMouseScrolling;
+    procedure SynchronizeRowPanel;
     procedure StyleChangedHandler(const ASender: TObject; const AMessage: TMessage);
     procedure TitleClick(const AColumn: TDatabaseGridColumn; const AShift: TShiftState);
     procedure TitleMenuItemClick(ASender: TObject);
@@ -356,6 +382,7 @@ type
     procedure UpdateLayout;
     procedure UpdateMetrics;
     procedure UpdateMouseScrolling(const AX, AY: Integer);
+    procedure UpdateRowPanelControl;
     procedure UpdateSortMarkedColumns;
     procedure UpdateStyledColors;
     procedure VerticalScrollBarChange(ASender: TObject);
@@ -364,10 +391,12 @@ type
     procedure WriteLookupText(const AText: string);
   protected
     function GetHintString: string; override;
+    function ObjectAtPoint(AScreenPoint: TPointF): IControl; override;
     procedure DblClick; override;
     procedure DoEnter; override;
     procedure DoExit; override;
     procedure DoMouseLeave; override;
+    procedure GetChildren(AProc: TGetChildProc; ARoot: TComponent); override;
     procedure KeyDown(var AKey: Word; var AKeyChar: WideChar; AShift: TShiftState); override;
     procedure MouseDown(AButton: TMouseButton; AShift: TShiftState; AX, AY: Single); override;
     procedure MouseMove(AShift: TShiftState; AX, AY: Single); override;
@@ -375,6 +404,7 @@ type
     procedure MouseWheel(AShift: TShiftState; AWheelDelta: Integer; var AHandled: Boolean); override;
     procedure Notification(AComponent: TComponent; AOperation: TOperation); override;
     procedure Paint; override;
+    procedure ReadState(AReader: TReader); override;
     procedure Resize; override;
   public
     constructor Create(AOwner: TComponent); override;
@@ -441,6 +471,9 @@ type
     property OnJumpToColumn: TDatabaseGridJumpToColumnEvent read FOnJumpToColumn write FOnJumpToColumn;
     property OnMoveRecord: TDatabaseGridMoveRecordEvent read FOnMoveRecord write FOnMoveRecord;
     property OnRefresh: TNotifyEvent read FOnRefresh write FOnRefresh;
+    property OnRowPanelAvailable: TDatabaseGridRowPanelAvailableEvent read FOnRowPanelAvailable write FOnRowPanelAvailable;
+    property OnRowPanelCollapsing: TDatabaseGridRowPanelQueryEvent read FOnRowPanelCollapsing write FOnRowPanelCollapsing;
+    property OnRowPanelExpanding: TDatabaseGridRowPanelQueryEvent read FOnRowPanelExpanding write FOnRowPanelExpanding;
     property OnScroll: TNotifyEvent read FOnScroll write FOnScroll;
     property OnSearchFilter: TNotifyEvent read FOnSearchFilter write FOnSearchFilter;
     property OnSelectionChanged: TNotifyEvent read FOnSelectionChanged write FOnSelectionChanged;
@@ -449,6 +482,7 @@ type
     property OnZoomChange: TNotifyEvent read FOnZoomChange write FOnZoomChange;
     property Options: TDatabaseGridOptions read FOptions write SetOptions default TDatabaseGridDefault.Options;
     property ReadOnly: Boolean read FReadOnly write SetReadOnly default False;
+    property RowPanel: TDatabaseGridRowPanel read FRowPanel write SetRowPanel;
     property SearchPanel: TDatabaseGridSearchPanel read FSearchPanel write SetSearchPanel;
     property SelectedRows: TDatabaseGridSelectedRows read FSelectedRows;
     property SortMarkedColumns: TList<TDatabaseGridColumn> read FSortMarkedColumns;
@@ -501,6 +535,9 @@ type
     property OnMouseWheel;
     property OnMoveRecord;
     property OnRefresh;
+    property OnRowPanelAvailable;
+    property OnRowPanelCollapsing;
+    property OnRowPanelExpanding;
     property OnScroll;
     property OnSearchFilter;
     property OnSelectionChanged;
@@ -512,6 +549,7 @@ type
     property PopupMenu;
     property Position;
     property ReadOnly;
+    property RowPanel;
     property SearchPanel;
     property ShowHint;
     property Size;
@@ -563,7 +601,6 @@ begin
   ClipChildren := True;
   HitTest := True;
   TabStop := True;
-  FDesignInteractive := True;
 
   FOptions := TDatabaseGridDefault.Options;
   FZoomPercentage := TDatabaseGridDefault.ZoomPercentage;
@@ -607,6 +644,11 @@ begin
   FIndicator := TDatabaseGridIndicator.Create(Self);
   FIndicator.OnChange := IndicatorChanged;
   FLayout := TDatabaseGridLayout.Create(FColumnFilter, FIndicator, FTitle);
+  FRowPanel := TDatabaseGridRowPanel.Create(Self);
+  FRowPanel.OnChange := RowPanelChanged;
+  FRowPanel.OnExpandedChange := RowPanelExpandedChange;
+  FRowPanel.OnExpandedChanging := RowPanelExpandedChanging;
+  FRowPanel.Control.OnReturnFocus := RowPanelControlReturnFocus;
   FSearchPanel := TDatabaseGridSearchPanel.Create(Self);
   FSearchPanel.OnChange := SearchPanelChanged;
   FSearchPanelControls := TDatabaseGridSearchPanelControls.Create(Self, FSearchPanel, FStyledColors);
@@ -672,6 +714,10 @@ begin
   FSearchPanel.OnChange := nil;
   FSearchPanel.OnGetFocusedControl := nil;
   FSearchPanel.OnSetFocus := nil;
+  FRowPanel.OnChange := nil;
+  FRowPanel.OnExpandedChange := nil;
+  FRowPanel.OnExpandedChanging := nil;
+  FRowPanel.Control.OnReturnFocus := nil;
 
   FMouseScrollTimer.Free;
   FDragScrollTimer.Free;
@@ -693,6 +739,7 @@ begin
   FFooter.Free;
   FTitle.Free;
   FIndicator.Free;
+  FRowPanel.Free;
   FSearchPanel.Free;
   FSortMarkedColumns.Free;
   FFont.Free;
@@ -823,6 +870,14 @@ begin
     Inc(Result);
 end;
 
+procedure TCustomDatabaseGrid.GetChildren(AProc: TGetChildProc; ARoot: TComponent);
+begin
+  inherited GetChildren(AProc, ARoot);
+
+  if FRowPanel.Control.ChildrenCount > 0 then
+    AProc(FRowPanel.Control);
+end;
+
 function TCustomDatabaseGrid.GetClientWidth: Integer;
 begin
   Result := Trunc(Width) - 2 * GetFrameWidth;
@@ -905,7 +960,7 @@ var
     LField := AColumn.Field;
 
     if (AColumn.GetEditorKind = ekCheckBox) and (LField is TBooleanField) then
-      Exit(FLayout.ScaleMetric(TDatabaseGridSize.CheckBox) + LPadding);
+      Exit(FLayout.ScaleMetric(TDatabaseGridSize.CheckBox) + LPadding + GetColumnIndent(AColumn));
 
     LParams.Alignment := AColumn.Alignment;
     LParams.Background := FStyledColors.DataBackground;
@@ -929,7 +984,7 @@ var
     DrawColumnCell(AColumn, LCanvas, Rect(0, 0, FLayout.ScaleMetric(TDatabaseGridSize.MaxAutoColumnWidth), FLayout.RowHeight), [],
       LParams);
 
-    Result := LPadding;
+    Result := LPadding + GetColumnIndent(AColumn);
 
     if IsCellMode and CanEditColumn(AColumn) and HasEditButton(AColumn, LGlyph) then
       Inc(Result, FLayout.GetEditButtonWidth);
@@ -1188,6 +1243,7 @@ begin
   inherited DoMouseLeave;
 
   SetHotTitleColumn(nil);
+  SetRowPanelSizingBarHot(FMouse.RowPanelSizing);
 end;
 
 procedure TCustomDatabaseGrid.MouseWheel(AShift: TShiftState; AWheelDelta: Integer; var AHandled: Boolean);
@@ -1264,6 +1320,14 @@ begin
   Result := FLayout.GetAreaAt(AX, AY);
 end;
 
+function TCustomDatabaseGrid.GetColumnIndent(const AColumn: TDatabaseGridColumn): Integer;
+begin
+  if FRowPanel.Active and (FLayout.VisibleColumnCount > 0) and (FLayout.VisibleColumns[0] = AColumn) then
+    Result := FLayout.ScaleMetric(TDatabaseGridSize.RowPanelSignWidth)
+  else
+    Result := 0;
+end;
+
 function TCustomDatabaseGrid.GetCurrentCellRect: TRect;
 var
   LLeft, LTop: Integer;
@@ -1272,7 +1336,8 @@ begin
 
   LTop := GetRowTop(GetCurrentRow);
 
-  Result := Rect(Max(LLeft, FLayout.DataLeft), LTop, LLeft + FLayout.GetColumnWidth(GetCurrentColumn), LTop + GetRowHeight(GetCurrentRow));
+  Result := Rect(Max(LLeft, FLayout.DataLeft), LTop, LLeft + FLayout.GetColumnWidth(GetCurrentColumn),
+    LTop + GetRowHeight(GetCurrentRow) - GetRowPanelHeight);
   Result.Offset(GetFrameWidth, GetFrameWidth);
 end;
 
@@ -1385,7 +1450,7 @@ end;
 
 function TCustomDatabaseGrid.GetMaxTopRow: Integer;
 begin
-  if not FGroups.Active then
+  if not HasMixedRowHeights then
     Exit(Max(GetRowCount - FLayout.VisibleRowCount, 0));
 
   Result := if GetRowCount = 0 then 0 else Max(GetTopRowShowing(GetRowCount - 1), 0);
@@ -1526,7 +1591,7 @@ begin
   if AY < FLayout.DataTop then
     Exit(-1);
 
-  if not FGroups.Active then
+  if not HasMixedRowHeights then
   begin
     Result := FScrollHelper.TopRow + (AY - FLayout.DataTop) div FLayout.RowHeight;
 
@@ -1561,6 +1626,9 @@ end;
 function TCustomDatabaseGrid.GetRowHeight(const ARow: Integer): Integer;
 begin
   Result := if FGroups.Active and Assigned(FGroups.GetRowNode(ARow)) then FLayout.GroupRowHeight else FLayout.RowHeight;
+
+  if FRowPanel.Expanded and (ARow = GetCurrentRow) then
+    Inc(Result, GetRowPanelHeight);
 end;
 
 function TCustomDatabaseGrid.GetRowOffset: Integer;
@@ -1569,6 +1637,35 @@ begin
     Result := 0
   else
     Result := FDataLink.FirstBufferedRow;
+end;
+
+function TCustomDatabaseGrid.GetRowPanelControlRect: TRect;
+var
+  LRow, LWidth: Integer;
+begin
+  LRow := if FDataLink.Active then GetCurrentRow else FScrollHelper.TopRow;
+
+  Result.Left := FLayout.DataLeft + FLayout.ScaleMetric(TDatabaseGridSize.RowPanelSignWidth);
+  Result.Top := GetRowTop(LRow) + FLayout.RowHeight;
+
+  LWidth := FLayout.DataRect.Right - Result.Left;
+
+  if (FRowPanel.Width = 0) or (FRowPanel.Width >= LWidth) then
+    Result.Right := Result.Left + LWidth - 1
+  else
+    Result.Right := Result.Left + FRowPanel.Width;
+
+  Result.Bottom := Result.Top + FRowPanel.Height - 1 - GetRowPanelSizingBarHeight;
+end;
+
+function TCustomDatabaseGrid.GetRowPanelHeight: Integer;
+begin
+  Result := if FRowPanelShown and IsRecordRow then FRowPanel.Height else 0;
+end;
+
+function TCustomDatabaseGrid.GetRowPanelSizingBarHeight: Integer;
+begin
+  Result := if rpoResize in FRowPanel.Options then ScaleMetric(TDatabaseGridSize.RowPanelSizingBarHeight) else 0;
 end;
 
 function TCustomDatabaseGrid.GetRowRecord(const ARow: Integer): Integer;
@@ -1587,7 +1684,7 @@ end;
 
 function TCustomDatabaseGrid.GetRowTop(const ARow: Integer): Integer;
 begin
-  if not FGroups.Active then
+  if not HasMixedRowHeights then
     Exit(FLayout.DataTop + (ARow - FScrollHelper.TopRow) * FLayout.RowHeight);
 
   Result := FLayout.DataTop;
@@ -1618,7 +1715,7 @@ function TCustomDatabaseGrid.GetTopRowShowing(const ARow: Integer): Integer;
 var
   LHeight: Integer;
 begin
-  if not FGroups.Active then
+  if not HasMixedRowHeights then
     Exit(ARow - FLayout.VisibleRowCount + 1);
 
   Result := ARow;
@@ -1730,6 +1827,45 @@ begin
     Result := False;
 end;
 
+function TCustomDatabaseGrid.HandleRowPanelCharacter(const ACharacter: Char): Boolean;
+begin
+  Result := FRowPanel.Active and FDataLink.Active and IsRecordRow and CharInSet(ACharacter, ['+', '-', '*']);
+
+  if Result and IsRowPanelAvailable then
+    FRowPanel.Expanded := (ACharacter = '+') or (ACharacter = '*') and not FRowPanel.Expanded;
+end;
+
+function TCustomDatabaseGrid.HandleRowPanelKey(const AKey: Word; const AShift: TShiftState): Boolean;
+begin
+  Result := False;
+
+  if not FRowPanel.Active or not IsRecordRow then
+    Exit;
+
+  case AKey of
+    vkDown:
+      if AShift = [ssCtrl] then
+      begin
+        if IsRowPanelAvailable then
+        begin
+          FRowPanel.Expanded := True;
+
+          if FRowPanel.Expanded then
+            FRowPanel.FocusControl;
+        end;
+
+        Exit(True);
+      end;
+    vkLeft, vkRight:
+      if not IsCellMode and (AShift = []) then
+      begin
+        FRowPanel.Expanded := (AKey = vkRight) and IsRowPanelAvailable;
+
+        Exit(True);
+      end;
+  end;
+end;
+
 function TCustomDatabaseGrid.HasEditButton(const AColumn: TDatabaseGridColumn; out AGlyph: TDatabaseGridGlyph): Boolean;
 begin
   Result := Assigned(AColumn);
@@ -1748,6 +1884,11 @@ begin
   end;
 end;
 
+function TCustomDatabaseGrid.HasMixedRowHeights: Boolean;
+begin
+  Result := FGroups.Active or (GetRowPanelHeight > 0);
+end;
+
 function TCustomDatabaseGrid.IsAutoFitColumn(const AColumn: TDatabaseGridColumn): Boolean;
 begin
   Result := (dgoAutoFitColumns in FOptions) and (coAutoFit in AColumn.Options);
@@ -1760,7 +1901,7 @@ end;
 
 function TCustomDatabaseGrid.IsCheckBoxAt(const AColumn: TDatabaseGridColumn; const ALeft, AX, AY: Integer): Boolean;
 var
-  LRow, LRowTop, LSize: Integer;
+  LIndent, LRow, LRowTop, LSize: Integer;
 begin
   if (AColumn.GetEditorKind <> ekCheckBox) or not (AColumn.Field is TBooleanField) then
     Exit(False);
@@ -1770,11 +1911,12 @@ begin
   if LRow < 0 then
     Exit(False);
 
+  LIndent := GetColumnIndent(AColumn);
   LSize := Min(FLayout.ScaleMetric(TDatabaseGridSize.CheckBox), FLayout.RowHeight - 5);
   LRowTop := GetRowTop(LRow);
 
-  Result := Bounds(ALeft + (FLayout.GetColumnWidth(AColumn) - 1 - LSize) div 2, LRowTop + (FLayout.RowHeight - 1 - LSize) div 2,
-    LSize, LSize).Contains(Point(AX, AY));
+  Result := Bounds(ALeft + LIndent + (FLayout.GetColumnWidth(AColumn) - LIndent - 1 - LSize) div 2,
+    LRowTop + (FLayout.RowHeight - 1 - LSize) div 2, LSize, LSize).Contains(Point(AX, AY));
 end;
 
 function TCustomDatabaseGrid.IsDropDownVisible: Boolean;
@@ -1827,6 +1969,51 @@ end;
 function TCustomDatabaseGrid.IsRecordRow: Boolean;
 begin
   Result := not FGroups.Active or not Assigned(FGroups.GetRowNode(FGroups.FocusedRow));
+end;
+
+function TCustomDatabaseGrid.IsRowPanelAreaAt(const AX, AY: Integer): Boolean;
+var
+  LTop: Integer;
+begin
+  if (GetRowPanelHeight = 0) or (GetAreaAt(AX, AY) <> gaData) then
+    Exit(False);
+
+  LTop := GetRowTop(GetCurrentRow) + FLayout.RowHeight;
+
+  Result := (AY >= LTop) and (AY < LTop + GetRowPanelHeight);
+end;
+
+function TCustomDatabaseGrid.IsRowPanelAvailable: Boolean;
+begin
+  Result := FRowPanel.Active;
+
+  if Result and Assigned(FOnRowPanelAvailable) then
+    FOnRowPanelAvailable(Self, Result);
+end;
+
+function TCustomDatabaseGrid.IsRowPanelSignAt(const AX, AY: Integer): Boolean;
+var
+  LColumn: TDatabaseGridColumn;
+  LLeft: Integer;
+begin
+  if not FRowPanel.Active or (GetAreaAt(AX, AY) <> gaData) or IsRowPanelAreaAt(AX, AY) then
+    Exit(False);
+
+  LColumn := FLayout.GetColumnAt(AX, LLeft);
+
+  Result := Assigned(LColumn) and (AX < LLeft + GetColumnIndent(LColumn));
+end;
+
+function TCustomDatabaseGrid.IsRowPanelSizingBarAt(const AX, AY: Integer): Boolean;
+var
+  LRect: TRect;
+begin
+  if (GetRowPanelHeight = 0) or (AY >= FLayout.DataRect.Bottom) then
+    Exit(False);
+
+  LRect := GetRowPanelControlRect;
+
+  Result := Rect(LRect.Left, LRect.Bottom, LRect.Right, LRect.Bottom + GetRowPanelSizingBarHeight).Contains(Point(AX, AY));
 end;
 
 function TCustomDatabaseGrid.IsRowSelected(const ARow: Integer): Boolean;
@@ -1883,6 +2070,40 @@ begin
   MoveToRow(LRow + ADistance);
 
   Result := FGroups.FocusedRow <> LRow;
+end;
+
+function TCustomDatabaseGrid.ObjectAtPoint(AScreenPoint: TPointF): IControl;
+var
+  LFrameWidth, LX, LY: Integer;
+  LObject: TFmxObject;
+  LPoint: TPointF;
+begin
+  Result := inherited ObjectAtPoint(AScreenPoint);
+
+  if not (csDesigning in ComponentState) then
+    Exit;
+
+  FDesignInteractive := False;
+
+  if not Assigned(Result) then
+    Exit;
+
+  LObject := Result.GetObject;
+
+  while Assigned(LObject) and (LObject <> Self) and (LObject <> FRowPanel.Control) do
+    LObject := LObject.Parent;
+
+  if LObject = FRowPanel.Control then
+    Exit;
+
+  Result := Self;
+
+  LFrameWidth := GetFrameWidth;
+  LPoint := ScreenToLocal(AScreenPoint);
+  LX := Trunc(LPoint.X) - LFrameWidth;
+  LY := Trunc(LPoint.Y) - LFrameWidth;
+
+  FDesignInteractive := Assigned(GetDesignLinkAt(LX, LY)) or Assigned(GetDesignColumnAt(LX, LY));
 end;
 
 function TCustomDatabaseGrid.ScaleMetric(const AValue: Integer): Integer;
@@ -2425,6 +2646,7 @@ begin
   BindColumns;
   UpdateDataSetFeatures;
   UpdateGroups;
+  SynchronizeRowPanel;
   UpdateLayout;
   InvalidateFooterValues;
 end;
@@ -2452,6 +2674,8 @@ begin
   end
   else
     Inc(FScrollHelper.TopRow, ARowShift);
+
+  SynchronizeRowPanel;
 
   if ADataSetChanged then
     InvalidateFooterValues;
@@ -2518,15 +2742,24 @@ begin
 end;
 
 procedure TCustomDatabaseGrid.DataLinkRecordChanged(const AField: TField);
+var
+  LRowPanelShown: Boolean;
 begin
   if csDestroying in ComponentState then
     Exit;
+
+  LRowPanelShown := FRowPanelShown;
+
+  SynchronizeRowPanel;
 
   if Assigned(FEditColumn) and not FEditorModifying and not FEditor.Modified and
     (not Assigned(AField) or (AField = FEditColumn.Field)) then
     SetEditorText(FEditColumn.Field.Text, False);
 
-  Invalidate;
+  if FRowPanelShown <> LRowPanelShown then
+    UpdateLayout
+  else
+    Invalidate;
 end;
 
 procedure TCustomDatabaseGrid.DataLinkUpdateData(ASender: TObject);
@@ -2539,7 +2772,7 @@ procedure TCustomDatabaseGrid.DataMouseDown(const AShift: TShiftState; const AX,
 var
   LActiveRow, LLeft, LRow: Integer;
   LColumn: TDatabaseGridColumn;
-  LCurrentCellClicked: Boolean;
+  LCurrentCellClicked, LRowDisplaced, LSignClicked: Boolean;
   LNode: TDatabaseGridGroupNode;
   LPreviousBookmark: TBookmark;
 begin
@@ -2586,6 +2819,8 @@ begin
   if FMouse.DownArea = gaData then
     LColumn := FLayout.GetColumnAt(AX, LLeft);
 
+  LSignClicked := (FMouse.DownArea = gaData) and IsRowPanelSignAt(AX, AY);
+
   LCurrentCellClicked := IsCellMode and AWasFocused and Assigned(LColumn) and (LRow = LActiveRow) and
     (LColumn = GetCurrentColumn) and (AShift * [ssShift, ssCtrl] = []);
 
@@ -2599,6 +2834,8 @@ begin
 
   MoveToRow(LRow);
 
+  LRowDisplaced := GetRowAt(AY) <> LRow;
+
   if Assigned(LColumn) then
   begin
     SetCurrentColumn(LColumn);
@@ -2606,7 +2843,17 @@ begin
     FMouse.ClickColumn := LColumn;
   end;
 
-  if (FMouse.DownArea = gaIndicator) and (GetCurrentRow = LRow) and CanMoveRecords then
+  if LSignClicked then
+  begin
+    FMouse.ClickColumn := nil;
+
+    if (GetCurrentRow = LRow) and IsRowPanelAvailable then
+      FRowPanel.Expanded := (LRow <> LActiveRow) or not FRowPanel.Expanded;
+
+    Exit;
+  end;
+
+  if (FMouse.DownArea = gaIndicator) and (GetCurrentRow = LRow) and CanMoveRecords and not LRowDisplaced then
   begin
     FMouse.RecordMoving := True;
     FMouse.MoveFromIndex := FDataLink.DataSet.RecNo - 1;
@@ -2634,7 +2881,7 @@ begin
     Exit;
   end;
 
-  FMouse.CellSelecting := IsCellMode and (FMouse.DownArea = gaData) and not FGroups.Active;
+  FMouse.CellSelecting := IsCellMode and (FMouse.DownArea = gaData) and not FGroups.Active and not LRowDisplaced;
 
   if not (dgoMultiSelect in FOptions) or (GetCurrentRow <> LRow) then
     Exit;
@@ -3083,8 +3330,11 @@ end;
 
 procedure TCustomDatabaseGrid.GroupsChanged(ASender: TObject);
 begin
-  if not (csDestroying in ComponentState) then
-    ScrollCurrentRowIntoView;
+  if csDestroying in ComponentState then
+    Exit;
+
+  SynchronizeRowPanel;
+  ScrollCurrentRowIntoView;
 end;
 
 procedure TCustomDatabaseGrid.GroupsExpandedChange(ASender: TObject; const ANode: TDatabaseGridGroupNode);
@@ -3398,6 +3648,13 @@ begin
   if not FDataLink.Active then
     Exit;
 
+  if (AKey <> 0) and HandleRowPanelKey(AKey, AShift) then
+  begin
+    AKey := 0;
+
+    Exit;
+  end;
+
   if IsCellMode and (AKey <> 0) and HandleEditingKey(AKey, AShift) then
   begin
     AKey := 0;
@@ -3452,6 +3709,13 @@ end;
 
 procedure TCustomDatabaseGrid.GridKeyPress(var AKey: Char);
 begin
+  if HandleRowPanelCharacter(AKey) then
+  begin
+    AKey := TControlCharacters.Null;
+
+    Exit;
+  end;
+
   if IsCellMode then
   begin
     if (AKey >= TCharacters.Space) and (AKey <> TCharacters.CtrlBackspace) and not ((AKey = ' ') and (dgoMultiSelect in FOptions)) and
@@ -3547,6 +3811,15 @@ begin
   FMouse.DownPoint := Point(LX, LY);
   FMouse.RecordMoving := False;
   FMouse.DropIndex := -1;
+  FMouse.RowPanelSizing := False;
+
+  if IsRowPanelAreaAt(LX, LY) then
+  begin
+    FMouse.RowPanelHeight := FRowPanel.Height;
+    FMouse.RowPanelSizing := IsRowPanelSizingBarAt(LX, LY);
+
+    Exit;
+  end;
 
   case FMouse.DownArea of
     gaIndicatorTitle:
@@ -3588,7 +3861,8 @@ begin
         DataMouseDown(AShift, LX, LY, LWasFocused);
   end;
 
-  if (ssDouble in AShift) and IsCellMode and not Assigned(OnDblClick) and (GetAreaAt(LX, LY) = gaData) and not Assigned(FEditColumn) then
+  if (ssDouble in AShift) and IsCellMode and not Assigned(OnDblClick) and (GetAreaAt(LX, LY) = gaData) and not Assigned(FEditColumn) and
+    not IsRowPanelSignAt(LX, LY) then
     EditCurrentCell(True);
 end;
 
@@ -3627,6 +3901,16 @@ begin
     SetHotTitleColumn(FLayout.GetTitleColumnAt(LX, LY, LLeft))
   else
     SetHotTitleColumn(nil);
+
+  SetRowPanelSizingBarHot(not (csDesigning in ComponentState) and (FMouse.RowPanelSizing or IsRowPanelSizingBarAt(LX, LY)));
+
+  if FMouse.RowPanelSizing then
+  begin
+    if ssLeft in AShift then
+      FRowPanel.Height := Max(FMouse.RowPanelHeight + LY - FMouse.DownPoint.Y, 2 * GetRowPanelSizingBarHeight);
+
+    Exit;
+  end;
 
   if FMouse.Resizing and FColumns.Contains(FMouse.Column) then
     ResizeColumn(FMouse.Column, Max(FMouse.ResizeWidth + LX - FMouse.ResizeOrigin, FLayout.ScaleMetric(TDatabaseGridSize.MinColumnWidth)))
@@ -3671,6 +3955,9 @@ begin
     Exit;
 
   LColumn := FMouse.Column;
+  FMouse.RowPanelSizing := False;
+
+  SetRowPanelSizingBarHot(not (csDesigning in ComponentState) and IsRowPanelSizingBarAt(LX, LY));
 
   if FMouse.Resizing then
   begin
@@ -3887,6 +4174,9 @@ begin
   if Assigned(FTitle) and (AComponent = FTitle.Images) then
     FTitle.Images := nil;
 
+  if Assigned(FRowPanel) and (AComponent = FRowPanel.ActiveControl) then
+    FRowPanel.ActiveControl := nil;
+
   if Assigned(FColumns) then
   for var LIndex := 0 to FColumns.Count - 1 do
   if FColumns[LIndex].Images = AComponent then
@@ -3941,6 +4231,13 @@ begin
   LState.RangeFirstColumn := -1;
   LState.RangeLastColumn := -1;
   LState.RangeStart := nil;
+  LState.RowPanel.ControlRect := TRect.Empty;
+  LState.RowPanel.Height := GetRowPanelHeight;
+  LState.RowPanel.IsAvailable := nil;
+  LState.RowPanel.Sign := FRowPanel.Sign;
+  LState.RowPanel.SignWidth := if FRowPanel.Active then FLayout.ScaleMetric(TDatabaseGridSize.RowPanelSignWidth) else 0;
+  LState.RowPanel.SizingBarHeight := GetRowPanelSizingBarHeight;
+  LState.RowPanel.SizingBarHot := FMouse.RowPanelSizingBarHot;
   LState.SearchPanelHighlighted := FSearchPanelControls.IsHighlighted;
   LState.SearchWords := nil;
   LState.ShowEditButton := IsCellMode and FDataLink.Active and CanEditCurrentCell and
@@ -3948,6 +4245,12 @@ begin
 
   if CanEdit then
     LState.IsReadOnlyColumn := IsReadOnlyColumn;
+
+  if LState.RowPanel.Height > 0 then
+    LState.RowPanel.ControlRect := GetRowPanelControlRect;
+
+  if Assigned(FOnRowPanelAvailable) then
+    LState.RowPanel.IsAvailable := IsRowPanelAvailable;
 
   if GetRangeBookmarks(LRangeStart, LRangeEnd) then
   begin
@@ -4481,6 +4784,18 @@ begin
   end;
 end;
 
+procedure TCustomDatabaseGrid.ReadState(AReader: TReader);
+var
+  LControlReader: TDatabaseGridRowPanelControlReader;
+begin
+  LControlReader := TDatabaseGridRowPanelControlReader.Create(AReader, Self, FRowPanel.Control);
+  try
+    inherited ReadState(AReader);
+  finally
+    LControlReader.Free;
+  end;
+end;
+
 procedure TCustomDatabaseGrid.Resize;
 begin
   inherited Resize;
@@ -4509,6 +4824,54 @@ begin
     EndEdit;
 
   ScrollToRow(Round(FVerticalScrollBar.Value) - GetRowOffset);
+end;
+
+procedure TCustomDatabaseGrid.RowPanelChanged(ASender: TObject);
+begin
+  if Assigned(FRowPanel.ActiveControl) then
+    FRowPanel.ActiveControl.FreeNotification(Self);
+
+  if [csDestroying, csLoading] * ComponentState <> [] then
+    Exit;
+
+  UpdateLayout;
+end;
+
+procedure TCustomDatabaseGrid.RowPanelControlReturnFocus(ASender: TObject);
+begin
+  if CanFocus then
+    SetFocus;
+end;
+
+procedure TCustomDatabaseGrid.RowPanelExpandedChange(ASender: TObject);
+begin
+  if csDestroying in ComponentState then
+    Exit;
+
+  SynchronizeRowPanel;
+  UpdateLayout;
+
+  if FRowPanel.Expanded then
+    ScrollCurrentRowIntoView;
+end;
+
+procedure TCustomDatabaseGrid.RowPanelExpandedChanging(ASender: TObject; const AExpanded: Boolean; var AAllow: Boolean);
+begin
+  if csDestroying in ComponentState then
+    Exit;
+
+  if not AExpanded then
+  begin
+    if Assigned(FOnRowPanelCollapsing) then
+      FOnRowPanelCollapsing(Self, AAllow);
+
+    Exit;
+  end;
+
+  AAllow := FRowPanel.Active and FDataLink.Active and not FDataLink.DataSet.IsEmpty and IsRecordRow;
+
+  if AAllow and Assigned(FOnRowPanelExpanding) then
+    FOnRowPanelExpanding(Self, AAllow);
 end;
 
 procedure TCustomDatabaseGrid.ScrollColumnIntoView(const AColumn: TDatabaseGridColumn);
@@ -4848,7 +5211,6 @@ procedure TCustomDatabaseGrid.SetNewScene(AScene: IScene);
 begin
   inherited SetNewScene(AScene);
 
-  { A form with its own style book resolves to other colors than the application style used until the grid got a scene. }
   if Assigned(AScene) and not (csDestroying in ComponentState) then
   begin
     UpdateStyledColors;
@@ -4891,6 +5253,21 @@ begin
 
     if FReadOnly then
       HideEditor;
+
+    Invalidate;
+  end;
+end;
+
+procedure TCustomDatabaseGrid.SetRowPanel(const AValue: TDatabaseGridRowPanel);
+begin
+  FRowPanel.Assign(AValue);
+end;
+
+procedure TCustomDatabaseGrid.SetRowPanelSizingBarHot(const AValue: Boolean);
+begin
+  if FMouse.RowPanelSizingBarHot <> AValue then
+  begin
+    FMouse.RowPanelSizingBarHot := AValue;
 
     Invalidate;
   end;
@@ -5277,6 +5654,11 @@ begin
   Invalidate;
 end;
 
+procedure TCustomDatabaseGrid.SynchronizeRowPanel;
+begin
+  FRowPanelShown := FRowPanel.Expanded and FDataLink.Active and not FDataLink.DataSet.IsEmpty and IsRecordRow and IsRowPanelAvailable;
+end;
+
 procedure TCustomDatabaseGrid.TitleClick(const AColumn: TDatabaseGridColumn; const AShift: TShiftState);
 begin
   if not (toButton in AColumn.Title.Options) then
@@ -5401,7 +5783,7 @@ end;
 
 procedure TCustomDatabaseGrid.UpdateDropIndex(const AY: Integer);
 var
-  LDropIndex, LRow: Integer;
+  LDropIndex, LRow, LY: Integer;
 begin
   if AY < FLayout.DataTop then
     ScrollToRow(FScrollHelper.TopRow - 1)
@@ -5409,8 +5791,21 @@ begin
   if AY >= FLayout.DataRect.Bottom then
     ScrollToRow(FScrollHelper.TopRow + 1);
 
-  LRow := FScrollHelper.TopRow + (EnsureRange(AY, FLayout.DataTop, Max(FLayout.DataRect.Bottom - 1, FLayout.DataTop)) -
-    FLayout.DataTop + FLayout.RowHeight div 2) div FLayout.RowHeight;
+  LY := EnsureRange(AY, FLayout.DataTop, Max(FLayout.DataRect.Bottom - 1, FLayout.DataTop));
+
+  if HasMixedRowHeights then
+  begin
+    LRow := GetRowAt(LY);
+
+    if LRow < 0 then
+      LRow := GetRowCount
+    else
+    if LY >= GetRowTop(LRow) + GetRowHeight(LRow) div 2 then
+      Inc(LRow);
+  end
+  else
+    LRow := FScrollHelper.TopRow + (LY - FLayout.DataTop + FLayout.RowHeight div 2) div FLayout.RowHeight;
+
   LDropIndex := GetRowOffset + EnsureRange(LRow, 0, GetRowCount);
 
   if (LDropIndex = FMouse.MoveFromIndex) or (LDropIndex = FMouse.MoveFromIndex + 1) then
@@ -5442,7 +5837,7 @@ begin
 
   if LVisible then
   begin
-    LRect.Left := Max(LLeft, FLayout.DataLeft);
+    LRect.Left := Max(LLeft + GetColumnIndent(FEditColumn), FLayout.DataLeft);
     LRect.Top := GetRowTop(GetCurrentRow);
     LRect.Right := Min(LLeft + FLayout.GetColumnWidth(FEditColumn) - 1, ClientWidth);
     LRect.Bottom := LRect.Top + FLayout.RowHeight - 1;
@@ -5537,7 +5932,8 @@ begin
       FLayout.HorizontalPosition := EnsureRange(FLayout.HorizontalPosition, 0,
         Max(FLayout.ColumnsWidth - FLayout.DataRect.Width, 0));
 
-      SetScrollBar(FVerticalScrollBar, GetTotalRowCount, if FGroups.Active then GetRowCount - GetMaxTopRow else FLayout.VisibleRowCount,
+      SetScrollBar(FVerticalScrollBar, GetTotalRowCount,
+        if HasMixedRowHeights then GetRowCount - GetMaxTopRow else FLayout.VisibleRowCount,
         GetRowOffset + FScrollHelper.TopRow);
       SetScrollBar(FHorizontalScrollBar, FLayout.ColumnsWidth, FLayout.DataRect.Width, FLayout.HorizontalPosition);
 
@@ -5558,6 +5954,7 @@ begin
 
   Invalidate;
   UpdateEditorBounds;
+  UpdateRowPanelControl;
 
   if (GetTopRow <> FScrollHelper.NotifiedTopRow) or (FLayout.HorizontalPosition <> FScrollHelper.NotifiedHorizontalPosition) then
   begin
@@ -5594,6 +5991,46 @@ begin
   UpdateCursor(AX, AY);
 end;
 
+procedure TCustomDatabaseGrid.UpdateRowPanelControl;
+var
+  LControl: TDatabaseGridRowPanelControl;
+  LRect: TRect;
+  LRow: Integer;
+  LVisible: Boolean;
+begin
+  LControl := FRowPanel.Control;
+  LVisible := FRowPanel.Active and ((GetRowPanelHeight > 0) or (csDesigning in ComponentState));
+
+  if LVisible then
+  begin
+    LRect := GetRowPanelControlRect;
+    LRow := if FDataLink.Active then GetCurrentRow else FScrollHelper.TopRow;
+
+    if LRow = FScrollHelper.TopRow then
+      LRect.Bottom := Min(LRect.Bottom, FLayout.DataRect.Bottom);
+
+    LVisible := (LRow >= FScrollHelper.TopRow) and (LRect.Bottom <= FLayout.DataRect.Bottom) and not LRect.IsEmpty;
+  end;
+
+  if not LVisible then
+  begin
+    if LControl.Visible and FRowPanel.IsFocused and CanFocus then
+      SetFocus;
+
+    LControl.Visible := False;
+
+    if csDesigning in ComponentState then
+      LControl.SetBounds(0, 0, 0, 0);
+
+    Exit;
+  end;
+
+  LRect.Offset(GetFrameWidth, GetFrameWidth);
+
+  LControl.SetBounds(LRect.Left, LRect.Top, LRect.Width, LRect.Height);
+  LControl.Visible := True;
+end;
+
 procedure TCustomDatabaseGrid.UpdateSortMarkedColumns;
 var
   LColumn: TDatabaseGridColumn;
@@ -5623,7 +6060,6 @@ begin
 
   LSystemColors := GetDatabaseGridSystemColors(Self);
 
-  { Like the VCL grid: a border color left at its default follows the style, a color set by the user is kept. }
   FStyledBorderColor := if LSystemColors.CustomStyle and (FBorder.Color = TDatabaseGridColor.Border) then LSystemColors.Border else
     FBorder.Color;
 
@@ -5632,6 +6068,8 @@ begin
     FEditor.BackgroundColor := FStyledColors.DataBackground;
     FEditor.FontColor := FStyledColors.DataForeground;
   end;
+
+  FRowPanel.Control.Color := FStyledColors.RowPanelBackground;
 end;
 
 procedure TCustomDatabaseGrid.SearchPanelFocusChanged(ASender: TObject);
@@ -5646,6 +6084,9 @@ begin
   else
   if FMouse.ColumnMoving then
     Cursor := crDrag
+  else
+  if not (csDesigning in ComponentState) and (FMouse.RowPanelSizing or IsRowPanelSizingBarAt(AX, AY)) then
+    Cursor := crVSplit
   else
   if (dgoColumnResize in FOptions) and not (csDesigning in ComponentState) and (FMouse.Resizing or Assigned(GetResizeColumnAt(AX, AY))) then
     Cursor := crHSplit

@@ -13,6 +13,17 @@ type
   TDatabaseGridDrawGroupRowCallback = procedure(const ANode: TDatabaseGridGroupNode; const ACanvas: TCanvas; const ARect: TRect;
     const AState: TDatabaseGridDrawCellStates; var AParams: TDatabaseGridDrawGroupRowParams) of object;
   TDatabaseGridColumnPredicate = function(const AColumn: TDatabaseGridColumn): Boolean of object;
+  TDatabaseGridRowPredicate = function: Boolean of object;
+
+  TDatabaseGridRowPanelPaintState = record
+    ControlRect: TRect;
+    Height: Integer;
+    IsAvailable: TDatabaseGridRowPredicate;
+    Sign: TDatabaseGridRowPanelSign;
+    SignWidth: Integer;
+    SizingBarHeight: Integer;
+    SizingBarHot: Boolean;
+  end;
 
   TDatabaseGridPaintState = record
     ClientRect: TRect;
@@ -34,6 +45,7 @@ type
     RangeFirstColumn: Integer;
     RangeLastColumn: Integer;
     RangeStart: TBookmark;
+    RowPanel: TDatabaseGridRowPanelPaintState;
     SearchPanelHighlighted: Boolean;
     SearchWords: TArray<string>;
     ShowEditButton: Boolean;
@@ -51,6 +63,7 @@ type
 
     TDatabaseGridPaintCell = record
       Column: TDatabaseGridColumn;
+      Indent: Integer;
       Params: TDatabaseGridDrawCellParams;
       Prepared: Boolean;
       Rect: TRect;
@@ -94,6 +107,7 @@ type
       var AParams: TDatabaseGridDrawGroupRowParams);
     procedure FillGradient(const ARect: TRect; const ATopColor, ABottomColor: TAlphaColor);
     procedure FillRectangle(const ARect: TRect; const AColor: TAlphaColor);
+    procedure FillRows(const ALeft, ARight: Integer; const ATop, ABottom: Single; const AColor: TAlphaColor);
     procedure FrameRectangle(const ARect: TRect; const AColor: TAlphaColor);
     procedure PaintArrow(const ACenter: TPoint; const ADirection: TDatabaseGridArrowDirection; const AColor: TAlphaColor);
     procedure PaintCell(const ARect: TRect; const AText: string; const AAlignment: TAlignment; const ABackground, AForeground,
@@ -119,10 +133,13 @@ type
       const AForeground: TAlphaColor);
     procedure PaintImage(const AImages: TCustomImageList; const AImageIndex, AX, AY: Integer; const AClipRect: TRect);
     procedure PaintIndicatorBackground(const ARect: TRect; const ABackground, ABottomLine, ARightLine: TAlphaColor);
-    procedure PaintIndicatorCell(const ATop, AHeight: Integer; const AActive, ACheckBox, ASelected: Boolean);
+    procedure PaintIndicatorCell(const ATop, AHeight: Integer; const AActive, ACheckBox, ASelected: Boolean;
+      const AExtraHeight: Integer = 0);
     procedure PaintIndicatorTitle;
     procedure PaintLeftLine(const ATop, ABottom: Integer; const ALine, ABackground: TAlphaColor);
     procedure PaintRow(const ARowNumber, ATop: Integer; const AActive: Boolean);
+    procedure PaintRowPanel(const ATop: Integer);
+    procedure PaintRowPanelSign(const ATop: Integer; const AExpanded: Boolean);
     procedure PaintRows(const AClipRect: TRect);
     procedure PaintSearchPanel;
     procedure PaintText(const AClipRect: TRectF; const ALeft, ATop: Single; const AText: string; const AColor: TAlphaColor);
@@ -151,10 +168,6 @@ implementation
 uses
   System.Generics.Defaults, System.Math, System.SysUtils, {$IFDEF MSWINDOWS}FMX.Canvas.D2D, {$ENDIF}FMX.DatabaseGrid.Consts,
   FMX.DatabaseGrid.Glyphs, FMX.Types;
-
-{ On the Direct2D canvas IntersectClipRect pushes a layer over the whole window. One layer per cell made a repaint take several
-  times longer than everything else together, so the painter clips only what reaches outside its rectangle: text and images that
-  fit are painted as they are, and on Direct2D overflowing text is cut by the box of its text layout. }
 
 constructor TDatabaseGridPainter.Create(const AColors: TDatabaseGridColors; const ADataLink: TDatabaseGridDataLink;
   const AGroups: TDatabaseGridGroups; const AIndicator: TDatabaseGridIndicator; const ALayout: TDatabaseGridLayout;
@@ -370,7 +383,6 @@ begin
     LContentRect.Bottom);
   LSaveState := FCanvas.SaveState;
   try
-    { Only a partly hidden cell gets a clipped canvas. A handler that paints has to stay inside the rectangle it is given. }
     if LVisibleRect <> LContentRect then
       FCanvas.IntersectClipRect(SnapRect(LVisibleRect));
 
@@ -427,6 +439,16 @@ begin
   FCanvas.Fill.Kind := TBrushKind.Solid;
   FCanvas.Fill.Color := AColor;
   FCanvas.FillRect(SnapRect(ARect), 0, 0, [], 1);
+end;
+
+procedure TDatabaseGridPainter.FillRows(const ALeft, ARight: Integer; const ATop, ABottom: Single; const AColor: TAlphaColor);
+begin
+  if (AColor = TAlphaColors.Null) or (ARight <= ALeft) or (ABottom <= ATop) then
+    Exit;
+
+  FCanvas.Fill.Kind := TBrushKind.Solid;
+  FCanvas.Fill.Color := AColor;
+  FCanvas.FillRect(TRectF.Create(SnapX(ALeft), ATop, SnapX(ARight), ABottom), 0, 0, [], 1);
 end;
 
 procedure TDatabaseGridPainter.FrameRectangle(const ARect: TRect; const AColor: TAlphaColor);
@@ -578,8 +600,8 @@ var
 begin
   LCell := FCells[AIndex];
   LSize := Min(FLayout.ScaleMetric(TDatabaseGridSize.CheckBox), LCell.Rect.Height - 5);
-  LRect := Bounds(LCell.Rect.Left + (LCell.Rect.Width - 1 - LSize) div 2, LCell.Rect.Top + (LCell.Rect.Height - 1 - LSize) div 2, LSize,
-    LSize);
+  LRect := Bounds(LCell.Rect.Left + LCell.Indent + (LCell.Rect.Width - LCell.Indent - 1 - LSize) div 2,
+    LCell.Rect.Top + (LCell.Rect.Height - 1 - LSize) div 2, LSize, LSize);
 
   if (LSize > 0) and (LRect.Left >= FLayout.DataLeft) then
     PaintCheckBox(LRect, not LCell.Column.Field.IsNull and LCell.Column.Field.AsBoolean);
@@ -597,19 +619,20 @@ begin
   LImageTop := LCell.Rect.Top + (LCell.Rect.Height - 1 - FLayout.ZoomedImages.GetHeight(LImages)) div 2;
   LImageWidth := FLayout.ZoomedImages.GetWidth(LImages);
   LPadding := FLayout.ScaleMetric(TDatabaseGridSize.CellPadding);
-  LClipRect := Rect(Max(LCell.Rect.Left, FLayout.DataLeft), LCell.Rect.Top, LCell.Rect.Right - 1, LCell.Rect.Bottom - 1);
+  LClipRect := Rect(Max(LCell.Rect.Left + LCell.Indent, FLayout.DataLeft), LCell.Rect.Top, LCell.Rect.Right - 1, LCell.Rect.Bottom - 1);
 
   if LClipRect.Right <= LClipRect.Left then
     Exit;
 
   if not (coShowImageAndText in LCell.Column.Options) then
   begin
-    PaintImage(LImages, LCell.Params.ImageIndex, LCell.Rect.Left + (LCell.Rect.Width - 1 - LImageWidth) div 2, LImageTop, LClipRect);
+    PaintImage(LImages, LCell.Params.ImageIndex, LCell.Rect.Left + LCell.Indent + (LCell.Rect.Width - LCell.Indent - 1 - LImageWidth) div 2,
+      LImageTop, LClipRect);
 
     Exit;
   end;
 
-  LLeft := LCell.Rect.Left + LPadding;
+  LLeft := LCell.Rect.Left + LCell.Indent + LPadding;
 
   PaintImage(LImages, LCell.Params.ImageIndex, LLeft, LImageTop, LClipRect);
 
@@ -664,7 +687,7 @@ begin
 
   LPadding := FLayout.ScaleMetric(TDatabaseGridSize.CellPadding);
   LTextWidth := GetTextWidth(LCell.Params.Text);
-  LClipLeft := LCell.Rect.Left;
+  LClipLeft := LCell.Rect.Left + LCell.Indent;
   LClipRight := LCell.Rect.Right - 1;
 
   case LCell.Params.Alignment of
@@ -694,7 +717,7 @@ begin
     begin
       HideLine(FCells[LNext].Rect.Right - 1, FCells[LNext].Params.Background);
 
-      LClipLeft := FCells[LNext].Rect.Left;
+      LClipLeft := FCells[LNext].Rect.Left + FCells[LNext].Indent;
       Dec(LNext);
     end;
   end;
@@ -779,6 +802,9 @@ begin
     Exit;
 
   LTop := FLayout.DataTop + (FState.DropRow - FState.TopRow) * FLayout.RowHeight - 1;
+
+  if (FDataLink.ActiveRecord >= FState.TopRow) and (FState.DropRow > FDataLink.ActiveRecord) then
+    Inc(LTop, FState.RowPanel.Height);
 
   if (LTop < FLayout.DataTop - 1) or (LTop > FLayout.DataRect.Bottom) then
     Exit;
@@ -1084,7 +1110,6 @@ begin
     Inc(LCount);
   end;
 
-  { Runs in another color each need a clip rectangle; with one color the text is painted once on top of the match marks. }
   LSingleColor := FColors.SearchMatchForeground = AForeground;
   LRunLeft := LClipRect.Left;
 
@@ -1152,7 +1177,8 @@ begin
     FillRectangle(Rect(ARect.Right - 1, ARect.Top, ARect.Right, ARect.Bottom - 1), ARightLine);
 end;
 
-procedure TDatabaseGridPainter.PaintIndicatorCell(const ATop, AHeight: Integer; const AActive, ACheckBox, ASelected: Boolean);
+procedure TDatabaseGridPainter.PaintIndicatorCell(const ATop, AHeight: Integer; const AActive, ACheckBox, ASelected: Boolean;
+  const AExtraHeight: Integer = 0);
 var
   LGlyphRect: TRect;
   LRowIndicatorLeft, LRowIndicatorWidth: Integer;
@@ -1160,7 +1186,7 @@ begin
   if FLayout.IndicatorWidth = 0 then
     Exit;
 
-  PaintIndicatorBackground(Rect(0, ATop, FLayout.IndicatorWidth, ATop + AHeight), FColors.IndicatorBackground,
+  PaintIndicatorBackground(Rect(0, ATop, FLayout.IndicatorWidth, ATop + AHeight + AExtraHeight), FColors.IndicatorBackground,
     FColors.IndicatorLine, FColors.IndicatorLine);
 
   if AActive and (ioShowRowIndicator in FIndicator.Options) then
@@ -1216,8 +1242,10 @@ var
   LBackground, LForeground, LPlainBackground: TAlphaColor;
   LCellMode, LPlainRow, LSelected, LShowSelection: Boolean;
   LCellState: TDatabaseGridDrawCellStates;
+  LPanelHeight: Integer;
 begin
   LCellMode := dgoEditing in FState.Options;
+  LPanelHeight := if AActive then FState.RowPanel.Height else 0;
   LShowSelection := FState.Focused or (dgoAlwaysShowSelection in FState.Options);
   LSelected := (FSelectedRows.Count > 0) and FSelectedRows.IsSelected(FDataLink.DataSet.Bookmark);
   LPlainRow := False;
@@ -1263,9 +1291,14 @@ begin
     Include(LCellState, dcHighlighted);
 
   PrepareCellPlaces(ATop, FLayout.RowHeight);
+
+  if (FState.RowPanel.SignWidth > 0) and (Length(FCells) > 0) then
+    FCells[0].Indent := FState.RowPanel.SignWidth;
+
   PrepareRowCells(LBackground, LForeground, LCellState, LPlainRow, LCellMode and AActive and LShowSelection,
     LCellMode and LShowSelection and IsRowInRange);
   PaintCells(FColors.HorizontalLine, FColors.VerticalLine, True);
+  PaintRowPanelSign(ATop, LPanelHeight > 0);
 
   if AActive and FState.Focused and (dgoEditing in FState.Options) and (FColors.CurrentCellBorder <> TAlphaColors.Null) then
     for var LIndex := 0 to High(FCells) do
@@ -1282,10 +1315,95 @@ begin
   FillRectangle(Rect(Max(FLayout.ColumnsRight, FLayout.DataLeft), ATop, FState.ClientRect.Right, ATop + FLayout.RowHeight),
     FColors.GridBackground);
 
-  FillRectangle(Rect(FLayout.IndicatorWidth, ATop, FLayout.DataLeft, ATop + FLayout.RowHeight), LPlainBackground);
-  PaintLeftLine(ATop, ATop + FLayout.RowHeight, FColors.VerticalLine, LPlainBackground);
+  if LPanelHeight > 0 then
+    PaintRowPanel(ATop + FLayout.RowHeight);
 
-  PaintIndicatorCell(ATop, FLayout.RowHeight, AActive, True, LSelected);
+  FillRectangle(Rect(FLayout.IndicatorWidth, ATop, FLayout.DataLeft, ATop + FLayout.RowHeight + LPanelHeight), LPlainBackground);
+  PaintLeftLine(ATop, ATop + FLayout.RowHeight + LPanelHeight, FColors.VerticalLine, LPlainBackground);
+
+  PaintIndicatorCell(ATop, FLayout.RowHeight, AActive, True, LSelected, LPanelHeight);
+end;
+
+procedure TDatabaseGridPainter.PaintRowPanel(const ATop: Integer);
+var
+  LBarPixels, LBottom, LColumnsRight, LGripLeft, LGripPixels, LGripWidth, LLinePixels: Integer;
+  LLine: TAlphaColor;
+  LBarBottom, LBarTop, LGripTop, LPixel, LScale: Single;
+  LBarRect, LControlRect: TRect;
+begin
+  LBottom := ATop + FState.RowPanel.Height;
+  LColumnsRight := Max(FLayout.ColumnsRight, FLayout.DataLeft);
+  LControlRect := FState.RowPanel.ControlRect;
+
+  FillRectangle(Rect(FLayout.DataLeft, ATop, LColumnsRight, LBottom - 1), FColors.DataBackground);
+  FillRectangle(Rect(FLayout.DataLeft, LBottom - 1, LColumnsRight, LBottom),
+    GetLineColor(FColors.HorizontalLine, FColors.DataBackground));
+  FillRectangle(Rect(LColumnsRight, ATop, FState.ClientRect.Right, LBottom), FColors.GridBackground);
+
+  if LControlRect.IsEmpty then
+    Exit;
+
+  LLine := GetLineColor(FColors.VerticalLine, FColors.DataBackground);
+
+  FillRectangle(Rect(LControlRect.Left - 1, ATop, LControlRect.Left, LControlRect.Bottom), LLine);
+  FillRectangle(Rect(LControlRect.Right, ATop, LControlRect.Right + 1, LControlRect.Bottom), LLine);
+  FillRectangle(Rect(LControlRect.Left - 1, LBottom - 1, LControlRect.Right + 1, LBottom),
+    GetLineColor(FColors.HorizontalLine, FColors.DataBackground));
+  FillRectangle(LControlRect, FColors.RowPanelBackground);
+
+  if FState.RowPanel.SizingBarHeight = 0 then
+    Exit;
+
+  LBarRect := Rect(LControlRect.Left - 1, LControlRect.Bottom + 1, LControlRect.Right + 1, LBottom - 1);
+  LGripWidth := Min(FLayout.ScaleMetric(TDatabaseGridSize.RowPanelGripWidth), LBarRect.Width);
+  LGripLeft := LBarRect.Left + (LBarRect.Width - LGripWidth) div 2;
+
+  LScale := FDeviceScale * Abs(FMatrix.m22);
+
+  if LScale <= 0 then
+    LScale := 1;
+
+  LPixel := 1 / LScale;
+  LLinePixels := Max(Trunc(LScale + 0.001), 1);
+  LBarPixels := Max(Trunc((LBottom - LControlRect.Bottom) * LScale + 0.001) - 2 * LLinePixels, 1);
+  LBarBottom := SnapY(LBottom) - LLinePixels * LPixel;
+  LBarTop := LBarBottom - LBarPixels * LPixel;
+  LGripPixels := Min(Max(Round(FLayout.ScaleMetric(2) * LScale), 2), LBarPixels);
+  LGripTop := LBarTop + (LBarPixels - LGripPixels) div 2 * LPixel;
+
+  FillRows(LBarRect.Left, LBarRect.Right, SnapY(LControlRect.Bottom), LBarTop, LLine);
+  FillRows(LBarRect.Left, LBarRect.Right, LBarTop, LBarBottom,
+    if FState.RowPanel.SizingBarHot then FColors.SelectionBackground else FColors.DataBackground);
+  FillRows(LGripLeft, LGripLeft + LGripWidth, LGripTop, LGripTop + LGripPixels * LPixel,
+    if FState.RowPanel.SizingBarHot then FColors.SelectionForeground else FColors.GroupRowExpander);
+end;
+
+procedure TDatabaseGridPainter.PaintRowPanelSign(const ATop: Integer; const AExpanded: Boolean);
+var
+  LGlyph: TDatabaseGridGlyph;
+  LRect: TRect;
+  LSize: Integer;
+begin
+  if (FState.RowPanel.SignWidth = 0) or (Length(FCells) = 0) or not FCells[0].Prepared then
+    Exit;
+
+  LSize := FLayout.GroupLevelWidth;
+
+  LRect := Bounds(FCells[0].Rect.Left + (FState.RowPanel.SignWidth - LSize) div 2,
+    ATop + (FLayout.RowHeight - 1) div 2 - LSize div 2 + 1, LSize, LSize);
+
+  if (LRect.Left < FLayout.DataLeft) or (LRect.Right > FCells[0].Rect.Right - 1) then
+    Exit;
+
+  if Assigned(FState.RowPanel.IsAvailable) and not FState.RowPanel.IsAvailable() then
+    Exit;
+
+  if FState.RowPanel.Sign = rpsChevron then
+    LGlyph := if AExpanded then glRowPanelChevronExpanded else glRowPanelChevronCollapsed
+  else
+    LGlyph := if AExpanded then glRowPanelBoxExpanded else glRowPanelBoxCollapsed;
+
+  PaintDatabaseGridGlyph(FCanvas, TRectF.Create(LRect), LGlyph, FCells[0].Params.FontColor);
 end;
 
 procedure TDatabaseGridPainter.PaintRows(const AClipRect: TRect);
@@ -1321,6 +1439,9 @@ begin
       while (LRow < LRowCount) and (LTop < LBottom) do
       begin
         LHeight := if FGroups.Active and Assigned(FGroups.Rows[LRow].Node) then FLayout.GroupRowHeight else FLayout.RowHeight;
+
+        if LRow = LActiveRow then
+          Inc(LHeight, FState.RowPanel.Height);
 
         if (LTop < AClipRect.Bottom) and (LTop + LHeight > AClipRect.Top) then
         begin
@@ -1679,6 +1800,7 @@ begin
   for var LIndex := 0 to High(FCells) do
   begin
     FCells[LIndex].Column := FLayout.VisibleColumns[LIndex];
+    FCells[LIndex].Indent := 0;
     FCells[LIndex].Rect := Rect(FLayout.GetVisibleColumnLeft(LIndex), ATop, FLayout.GetVisibleColumnRight(LIndex), ATop + AHeight);
     FCells[LIndex].Prepared := LOverflow or (FCells[LIndex].Rect.Right > FLayout.DataLeft) and
       (FCells[LIndex].Rect.Left < FState.ClientRect.Right);

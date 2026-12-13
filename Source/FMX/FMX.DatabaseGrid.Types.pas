@@ -46,7 +46,8 @@ type
   TDatabaseGridFooterValueType = (fvNone, fvCount, fvSum, fvAverage);
 
   TDatabaseGridGlyph =(glClear, glDropDown, glEditRow, glEllipsis, glFilter, glGroupCollapsed, glGroupExpanded, glInsertRow, glMouseScroll,
-    glRefresh, glSortAscending, glSortDescending);
+    glRefresh, glRowPanelBoxCollapsed, glRowPanelBoxExpanded, glRowPanelChevronCollapsed, glRowPanelChevronExpanded, glSortAscending,
+    glSortDescending);
 
   TDatabaseGridIndicatorOption = (ioShowRowIndicator, ioShowCheckBox);
   TDatabaseGridIndicatorOptions = set of TDatabaseGridIndicatorOption;
@@ -55,6 +56,10 @@ type
     dgoExtendVerticalLines, dgoFadeExtendedLines, dgoMiddleClickAutoscroll, dgoMultiSelect, dgoShowHints, dgoShowMemoText, dgoSortMarking,
     dgoTextOverflow);
   TDatabaseGridOptions = set of TDatabaseGridOption;
+
+  TDatabaseGridRowPanelOption = (rpoParentPopupMenu, rpoResize);
+  TDatabaseGridRowPanelOptions = set of TDatabaseGridRowPanelOption;
+  TDatabaseGridRowPanelSign = (rpsChevron, rpsPlusMinus);
 
   TDatabaseGridSearchPanelOption = (spoClearResetsItems, spoFilterOnTyping, spoHighlightFiltering, spoHighlightMatches, spoHighlightOnFocus,
     spoShowRefreshButton);

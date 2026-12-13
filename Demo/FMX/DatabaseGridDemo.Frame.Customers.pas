@@ -24,7 +24,15 @@ type
     CountryDataSetID: TIntegerField;
     CountryDataSetNAME: TStringField;
     DatabaseGrid: TDatabaseGrid;
+    DatabaseGridOrders: TDatabaseGrid;
     DataSource: TDataSource;
+    OrdersDataSet: TClientDataSet;
+    OrdersDataSetORDERDATE: TDateField;
+    OrdersDataSetORDERNO: TIntegerField;
+    OrdersDataSetPRODUCT: TStringField;
+    OrdersDataSetQUANTITY: TIntegerField;
+    OrdersDataSetTOTAL: TCurrencyField;
+    OrdersDataSource: TDataSource;
     SpeedButtonZoomIn: TSpeedButton;
     SpeedButtonZoomOut: TSpeedButton;
     SpeedButtonZoomReset: TSpeedButton;
@@ -35,19 +43,23 @@ type
       const ARect: TRect; const AState: TDatabaseGridDrawCellStates; var AParams: TDatabaseGridDrawCellParams);
     procedure DatabaseGridIndicatorTitleMenuPopup(ASender: TObject; const AMenu: TPopupMenu);
     procedure DatabaseGridRefresh(ASender: TObject);
+    procedure DatabaseGridRowPanelExpanding(ASender: TObject; var AAllow: Boolean);
     procedure DatabaseGridScroll(ASender: TObject);
     procedure DatabaseGridSearchPanelItemChange(ASender: TObject; const AItem: TDatabaseGridSearchPanelItem);
     procedure DatabaseGridSelectionChanged(ASender: TObject);
     procedure DatabaseGridZoomChange(ASender: TObject);
+    procedure DataSourceDataChange(ASender: TObject; AField: TField);
     procedure MenuItemShowCheckBoxesClick(ASender: TObject);
     procedure SpeedButtonZoomInClick(ASender: TObject);
     procedure SpeedButtonZoomOutClick(ASender: TObject);
     procedure SpeedButtonZoomResetClick(ASender: TObject);
   strict private
+    FOrdersCustomerID: Integer;
     procedure AddCountries;
     procedure AddData(const ADataSet: TClientDataSet);
     procedure AddStatusImages;
     procedure LoadData;
+    procedure LoadOrders;
     procedure UpdateStatus;
     procedure UpdateZoomButton;
   public
@@ -64,6 +76,7 @@ uses
 const
   DEMO_CITIES: array [0..4] of string = ('Helsinki', 'Tampere', 'Turku', 'Oulu', 'Kuopio');
   DEMO_COUNTRIES: array [0..4] of string = ('Finland', 'Sweden', 'Norway', 'Denmark', 'Estonia');
+  DEMO_PRODUCTS: array [0..5] of string = ('Annual licence', 'Support contract', 'Training day', 'Consulting', 'Installation', 'Hardware');
   DEMO_ROW_COUNT = 100000;
 
 procedure TFrameCustomers.AddCountries;
@@ -165,6 +178,11 @@ begin
   LoadData;
 end;
 
+procedure TFrameCustomers.DatabaseGridRowPanelExpanding(ASender: TObject; var AAllow: Boolean);
+begin
+  LoadOrders;
+end;
+
 procedure TFrameCustomers.DatabaseGridScroll(ASender: TObject);
 begin
   UpdateStatus;
@@ -184,6 +202,12 @@ end;
 procedure TFrameCustomers.DatabaseGridZoomChange(ASender: TObject);
 begin
   UpdateZoomButton;
+end;
+
+procedure TFrameCustomers.DataSourceDataChange(ASender: TObject; AField: TField);
+begin
+  if not Assigned(AField) and DatabaseGrid.RowPanel.Expanded then
+    LoadOrders;
 end;
 
 procedure TFrameCustomers.LoadData;
@@ -213,6 +237,9 @@ begin
   CountryDataSet.CreateDataSet;
   CountryDataSet.LogChanges := False;
 
+  OrdersDataSet.CreateDataSet;
+  OrdersDataSet.LogChanges := False;
+
   AddCountries;
   AddStatusImages;
 
@@ -222,6 +249,41 @@ begin
   LoadData;
   UpdateStatus;
   UpdateZoomButton;
+end;
+
+{ The row panel shows the orders of the current customer. They are made up from the customer number when the panel needs them. }
+procedure TFrameCustomers.LoadOrders;
+var
+  LCustomerID, LQuantity: Integer;
+begin
+  if not ClientDataSet.Active or not OrdersDataSet.Active then
+    Exit;
+
+  LCustomerID := if ClientDataSet.IsEmpty then 0 else ClientDataSetID.AsInteger;
+
+  if LCustomerID = FOrdersCustomerID then
+    Exit;
+
+  FOrdersCustomerID := LCustomerID;
+
+  OrdersDataSet.DisableControls;
+  try
+    OrdersDataSet.EmptyDataSet;
+
+    if LCustomerID > 0 then
+      for var LIndex := 1 to LCustomerID mod 5 + 2 do
+      begin
+        LQuantity := (LCustomerID + LIndex * 3) mod 7 + 1;
+
+        OrdersDataSet.AppendRecord([LCustomerID * 10 + LIndex, EncodeDate(2026, 1, 1) + (LCustomerID * 7 + LIndex * 31) mod 365,
+          DEMO_PRODUCTS[(LCustomerID + LIndex) mod Length(DEMO_PRODUCTS)], LQuantity,
+          LQuantity * (((LCustomerID * 13 + LIndex * 29) mod 90 + 10) * 5)]);
+      end;
+
+    OrdersDataSet.First;
+  finally
+    OrdersDataSet.EnableControls;
+  end;
 end;
 
 procedure TFrameCustomers.MenuItemShowCheckBoxesClick(ASender: TObject);

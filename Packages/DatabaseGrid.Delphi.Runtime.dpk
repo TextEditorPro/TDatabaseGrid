@@ -64,6 +64,7 @@ contains
   DatabaseGrid.ListDataSet in '..\Source\DatabaseGrid.ListDataSet.pas',
   DatabaseGrid.Painter in '..\Source\DatabaseGrid.Painter.pas',
   DatabaseGrid.PopupForm in '..\Source\DatabaseGrid.PopupForm.pas',
+  DatabaseGrid.RowPanel in '..\Source\DatabaseGrid.RowPanel.pas',
   DatabaseGrid.SearchPanel in '..\Source\DatabaseGrid.SearchPanel.pas',
   DatabaseGrid.SearchPanel.Controls in '..\Source\DatabaseGrid.SearchPanel.Controls.pas',
   DatabaseGrid.SelectedRows in '..\Source\DatabaseGrid.SelectedRows.pas',
