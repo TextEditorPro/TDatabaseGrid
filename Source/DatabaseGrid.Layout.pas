@@ -460,7 +460,7 @@ begin
 
   if ASearchPanelVisible then
   begin
-    FSearchPanelControlHeight := FSearchPanelTextHeight + 2 * ScaleUnzoomedMetric(TDatabaseGridSize.SearchPanelControlPadding);
+    FSearchPanelControlHeight := FSearchPanelTextHeight + 2 * TDatabaseGridSize.SearchPanelControlPadding;
     FTitleTop := FSearchPanelControlHeight + 2 * ScaleUnzoomedMetric(TDatabaseGridSize.SearchPanelPadding) + 1;
   end;
 
