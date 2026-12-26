@@ -27,6 +27,7 @@ type
     HighlightUnfocused: TColor;
     Line: TColor;
     MapStyleSystemColors: Boolean;
+    SearchPanelBackground: TColor;
     Text: TColor;
     TitleBottomLine: TColor;
     TitleTopLine: TColor;
@@ -360,8 +361,8 @@ begin
     FRowPanelBackground := Mapped(ASource.FRowPanelBackground, LDefaults.FRowPanelBackground, ABaseColors.HeaderBackground);
     FSearchMatchBackground := ASource.FSearchMatchBackground;
     FSearchMatchForeground := ASource.FSearchMatchForeground;
-    FSearchPanelBackground := Mapped(ASource.FSearchPanelBackground, LDefaults.FSearchPanelBackground, ABaseColors.Grid);
-    FSearchPanelBackgroundFocused := Mapped(ASource.FSearchPanelBackgroundFocused, LDefaults.FSearchPanelBackgroundFocused, BlendDatabaseGridColor(ABaseColors.Grid, ABaseColors.Highlight, 20));
+    FSearchPanelBackground := Mapped(ASource.FSearchPanelBackground, LDefaults.FSearchPanelBackground, ABaseColors.SearchPanelBackground);
+    FSearchPanelBackgroundFocused := Mapped(ASource.FSearchPanelBackgroundFocused, LDefaults.FSearchPanelBackgroundFocused, BlendDatabaseGridColor(ABaseColors.SearchPanelBackground, ABaseColors.Highlight, 20));
     FSearchPanelBorder := Mapped(ASource.FSearchPanelBorder, LDefaults.FSearchPanelBorder, ABaseColors.Line);
     FSearchPanelClearGlyph := Mapped(ASource.FSearchPanelClearGlyph, LDefaults.FSearchPanelClearGlyph, LDefaults.FSearchPanelClearGlyph);
     FSearchPanelDefaultItemForeground := Mapped(ASource.FSearchPanelDefaultItemForeground, LDefaults.FSearchPanelDefaultItemForeground, LDefaults.FSearchPanelDefaultItemForeground);
@@ -393,6 +394,16 @@ end;
 procedure TDatabaseGridColors.ResolveSkin(const ASource: TDatabaseGridColors; const ASkinManager: TsSkinManager);
 var
   LBaseColors: TDatabaseGridBaseColors;
+
+  function GetLuminance(const AColor: TColor): Integer;
+  var
+    LColor: Longint;
+  begin
+    LColor := ColorToRGB(AColor);
+
+    Result := (GetRValue(LColor) * 299 + GetGValue(LColor) * 587 + GetBValue(LColor) * 114) div 1000;
+  end;
+
 begin
   if not Assigned(ASkinManager) or not ASkinManager.IsActive then
   begin
@@ -414,6 +425,8 @@ begin
   LBaseColors.Line := BlendDatabaseGridColor(LBaseColors.Grid, LBaseColors.Text, 30);
   LBaseColors.GridLine := BlendDatabaseGridColor(LBaseColors.Grid, LBaseColors.Text, 12);
   LBaseColors.GroupRowLine := TColors.SysNone;
+  LBaseColors.SearchPanelBackground := if GetLuminance(LBaseColors.HeaderBackground) < GetLuminance(LBaseColors.Grid) then
+    LBaseColors.HeaderBackground else LBaseColors.Grid;
   LBaseColors.TitleBottomLine := LBaseColors.HeaderBackground;
   LBaseColors.TitleTopLine := LBaseColors.HeaderBackground;
   LBaseColors.MapStyleSystemColors := False;
@@ -455,6 +468,7 @@ begin
   LBaseColors.HighlightUnfocused := LBaseColors.HeaderBackground;
   LBaseColors.HighlightForegroundUnfocused := LBaseColors.Text;
   LBaseColors.GroupRowLine := LBaseColors.GridLine;
+  LBaseColors.SearchPanelBackground := LBaseColors.Grid;
   LBaseColors.TitleBottomLine := LBaseColors.Line;
   LBaseColors.TitleTopLine := LBaseColors.GridLine;
   LBaseColors.MapStyleSystemColors := True;
