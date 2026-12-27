@@ -91,7 +91,7 @@ The development environment is RAD Studio 13+, older Delphi versions are not sup
 
 ## Supports
 
-- AlphaSkins (native) - https://www.alphaskins.com/
+- AlphaSkins (native) 
 - Devart Data Access Components (IBDAC, UniDAC, ...) - https://www.devart.com/dac.html
 - JEDI Visual Component Library (TJvMemoryData) - https://github.com/project-jedi/jvcl
 
@@ -153,7 +153,7 @@ back to the layout the grid had before the first `LoadLayout`; call `StoreDefaul
 `IsDatabaseGridColumnVisible` in `DatabaseGrid.SavedLayout` reads the visibility of a column without the form. Widths are
 saved at 100 % scaling.
 
-## Job offers
+## Connect
 
 https://www.linkedin.com/in/lassemarkusrautiainen/
 
